@@ -39,6 +39,11 @@ function sourceLabel(task: TaskDefinition): string {
 
 export function TaskPanel(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
+  const isWorkspaceTrusted = useEditorStore(
+    (state) =>
+      state.workspaceTrust?.workspacePath === state.workspace?.path &&
+      state.workspaceTrust?.decision === 'trusted'
+  )
   const activeFilePath = useEditorStore((state) => state.activeFilePath)
   const tasks = useTaskStore((state) => state.tasks)
   const runs = useTaskStore((state) => state.runs)
@@ -123,11 +128,13 @@ export function TaskPanel(): React.JSX.Element {
         <button
           type="button"
           className="task-run-file"
-          disabled={!activeFilePath}
+          disabled={!activeFilePath || !isWorkspaceTrusted}
           title={
-            activeFilePath
-              ? 'Exécuter le fichier actif avec la commande adaptée'
-              : 'Aucun fichier actif'
+            !isWorkspaceTrusted
+              ? 'Faites confiance au workspace pour exécuter des tâches'
+              : activeFilePath
+                ? 'Exécuter le fichier actif avec la commande adaptée'
+                : 'Aucun fichier actif'
           }
           onClick={() => {
             if (activeFilePath) {
@@ -144,6 +151,12 @@ export function TaskPanel(): React.JSX.Element {
           </span>
           <Play size={13} strokeWidth={2} />
         </button>
+
+        {!isWorkspaceTrusted ? (
+          <div className="task-error" role="status">
+            Les tâches sont désactivées tant que le workspace n’est pas approuvé.
+          </div>
+        ) : null}
 
         {error ? (
           <div className="task-error" role="alert">
@@ -171,6 +184,7 @@ export function TaskPanel(): React.JSX.Element {
                     <button
                       type="button"
                       className="task-run-button"
+                      disabled={!isWorkspaceTrusted}
                       title={task.detail || task.label}
                       onClick={() => {
                         void runTask(task.id)

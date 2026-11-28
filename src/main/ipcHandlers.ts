@@ -34,6 +34,8 @@ import type {
   TerminalSession,
   WorkspaceChangeEvent,
   WorkspaceInfo,
+  WorkspaceTrustDecision,
+  WorkspaceTrustInfo,
   WriteFileResult
 } from '../preload'
 import { DebugManager } from './debug'
@@ -51,6 +53,10 @@ import {
 } from './git'
 import { LspManager } from './lsp'
 import { TaskManager } from './tasks'
+import { WorkspaceAccessGate, type WorkspaceTrustStatus } from './workspaceAccess'
+import { isPathInside, parseAbsolutePath, resolveWorkspaceTarget } from './workspacePaths'
+import { initializeCompiledWorkspaceTemplates } from './workspaceTemplates'
+import { WorkspaceTrustStore } from './workspaceTrust'
 
 const MAX_TEXT_FILE_BYTES = 16 * 1024 * 1024
 const MAX_SEARCH_FILE_BYTES = 1_500_000
@@ -86,6 +92,8 @@ interface TerminalProcess {
 
 let getMainWindow: WindowGetter = () => null
 let workspaceRoot: string | null = null
+let workspaceTrustDecision: WorkspaceTrustStatus = 'untrusted'
+let workspaceTrustStore: WorkspaceTrustStore | null = null
 const dirtyCounts = new WeakMap<BrowserWindow, number>()
 const terminals = new Map<string, TerminalProcess>()
 const goleChatManager = new GoleChatManager()
@@ -110,6 +118,10 @@ const lspManager = new LspManager(sendMainWindowEvent)
 const debugManager = new DebugManager((event) => {
   sendMainWindowEvent('debug:event', event)
 })
+const workspaceAccess = new WorkspaceAccessGate(
+  () => workspaceRoot,
+  () => workspaceTrustDecision
+)
 
 function registerHandler(
   channel: string,
@@ -160,43 +172,22 @@ function assertTrustedSender(event: IpcMainInvokeEvent): BrowserWindow {
 }
 
 function requireWorkspace(): string {
-  if (!workspaceRoot) {
-    throw new Error('Aucun dossier de travail n’est ouvert.')
-  }
-
-  return workspaceRoot
+  return workspaceAccess.requireWorkspace()
 }
 
-function isPathInside(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate)
-  return (
-    relative === '' ||
-    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+function getWorkspaceTrustStore(): WorkspaceTrustStore {
+  workspaceTrustStore ??= new WorkspaceTrustStore(
+    path.join(app.getPath('userData'), 'workspace-trust.json')
   )
+  return workspaceTrustStore
 }
 
-function parseAbsolutePath(input: unknown, label: string): string {
-  if (
-    typeof input !== 'string' ||
-    input.length === 0 ||
-    input.length > 4_096 ||
-    input.includes('\0')
-  ) {
-    throw new Error(`${label} invalide.`)
-  }
-
-  if (!path.isAbsolute(input)) {
-    throw new Error(`${label} doit être un chemin absolu.`)
-  }
-
-  return path.resolve(input)
+function requireTrustedWorkspace(): string {
+  return workspaceAccess.requireTrustedWorkspace()
 }
 
-function parseOptionalWorkspaceFilePath(input: unknown, label: string): string | null {
-  if (input === null || input === undefined) {
-    return null
-  }
-  return parseWorkspaceFilePath(input, label)
+function requireWritableWorkspace(): string {
+  return workspaceAccess.requireWritableWorkspace()
 }
 
 function parseWorkspaceFilePath(input: unknown, label: string): string {
@@ -206,6 +197,25 @@ function parseWorkspaceFilePath(input: unknown, label: string): string {
     throw new Error('Accès refusé : le chemin se trouve hors du dossier de travail.')
   }
   return resolved
+}
+
+async function parseExistingWorkspaceFilePath(input: unknown, label: string): Promise<string> {
+  const root = requireWorkspace()
+  const resolved = await resolveWorkspaceTarget(root, input, label)
+  if (resolved === root) {
+    throw new Error('Accès refusé : le chemin se trouve hors du dossier de travail.')
+  }
+  return resolved
+}
+
+async function parseOptionalExistingWorkspaceFilePath(
+  input: unknown,
+  label: string
+): Promise<string | null> {
+  if (input === null || input === undefined) {
+    return null
+  }
+  return parseExistingWorkspaceFilePath(input, label)
 }
 
 function parseStringArray(input: unknown, label: string, maximum: number): string[] {
@@ -243,19 +253,7 @@ function parseInteger(input: unknown, label: string, minimum = 0): number {
 }
 
 async function resolveExistingTarget(input: unknown, label: string): Promise<string> {
-  const root = requireWorkspace()
-  const lexicalPath = parseAbsolutePath(input, label)
-
-  if (!isPathInside(root, lexicalPath)) {
-    throw new Error('Accès refusé : le chemin se trouve hors du dossier de travail.')
-  }
-
-  const realPath = await fs.realpath(lexicalPath)
-  if (!isPathInside(root, realPath)) {
-    throw new Error('Accès refusé : le chemin résolu sort du dossier de travail.')
-  }
-
-  return realPath
+  return resolveWorkspaceTarget(requireWorkspace(), input, label)
 }
 
 async function workspaceInfo(): Promise<WorkspaceInfo | null> {
@@ -407,6 +405,7 @@ function startWorkspaceWatcher(): void {
 }
 
 async function activateWorkspace(root: string): Promise<void> {
+  const trustDecision = (await getWorkspaceTrustStore().getDecision(root)) ?? 'untrusted'
   if (workspaceRoot !== root) {
     goleChatManager.dispose()
   }
@@ -417,6 +416,7 @@ async function activateWorkspace(root: string): Promise<void> {
   await debugManager.setWorkspace(root)
   lspManager.setWorkspace(root)
   workspaceRoot = root
+  workspaceTrustDecision = trustDecision
   startWorkspaceWatcher()
   await persistWorkspacePath(root)
 }
@@ -464,12 +464,8 @@ async function restoreLastWorkspace(): Promise<WorkspaceInfo | null> {
     return null
   }
 
-  try {
-    await activateWorkspace(persistedPath)
-    return workspaceInfo()
-  } catch {
-    return null
-  }
+  await activateWorkspace(persistedPath)
+  return workspaceInfo()
 }
 
 async function currentWorkspace(): Promise<WorkspaceInfo | null> {
@@ -481,6 +477,7 @@ async function currentWorkspace(): Promise<WorkspaceInfo | null> {
     const stats = await fs.stat(workspaceRoot)
     if (!stats.isDirectory()) {
       workspaceRoot = null
+      workspaceTrustDecision = 'untrusted'
       stopWorkspaceWatcher()
       await deactivateWorkspaceServices()
       return null
@@ -489,6 +486,7 @@ async function currentWorkspace(): Promise<WorkspaceInfo | null> {
     return workspaceInfo()
   } catch {
     workspaceRoot = null
+    workspaceTrustDecision = 'untrusted'
     stopWorkspaceWatcher()
     await deactivateWorkspaceServices()
     return null
@@ -1062,17 +1060,47 @@ const GOLE_BROWSERS: readonly GoleBrowser[] = [
   'librewolf',
   'tor'
 ]
-const GOLE_AI_PROVIDERS: readonly GoleAIProvider[] = ['deepseek', 'gemini']
+const GOLE_AI_PROVIDERS: readonly GoleAIProvider[] = [
+  'deepseek',
+  'gemini',
+  'openai-compatible'
+]
+const DEFAULT_GOLE_OPENAI_COMPATIBLE = {
+  baseUrl: 'http://localhost:11434/v1',
+  apiKey: '',
+  model: 'llama3.2'
+}
 
 function isGolePreferences(value: unknown): value is GolePreferences {
   if (!value || typeof value !== 'object') {
     return false
   }
   const preferences = value as Record<string, unknown>
-  return (
-    GOLE_BROWSERS.includes(preferences.browser as GoleBrowser) &&
-    GOLE_AI_PROVIDERS.includes(preferences.ai as GoleAIProvider)
-  )
+  if (
+    !GOLE_BROWSERS.includes(preferences.browser as GoleBrowser) ||
+    !GOLE_AI_PROVIDERS.includes(preferences.ai as GoleAIProvider)
+  ) {
+    return false
+  }
+  if (preferences.openaiCompatible !== undefined) {
+    if (!preferences.openaiCompatible || typeof preferences.openaiCompatible !== 'object') {
+      return false
+    }
+    const openai = preferences.openaiCompatible as Record<string, unknown>
+    if (
+      typeof openai.baseUrl !== 'string' ||
+      openai.baseUrl.length > 2_048 ||
+      !/^https?:\/\//i.test(openai.baseUrl) ||
+      typeof openai.apiKey !== 'string' ||
+      openai.apiKey.length > 4_096 ||
+      typeof openai.model !== 'string' ||
+      openai.model.length === 0 ||
+      openai.model.length > 256
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 function golePreferencesPath(): string {
@@ -1085,7 +1113,11 @@ async function getGolePreferences(): Promise<GolePreferences> {
     contents = await fs.readFile(golePreferencesPath(), 'utf8')
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return { browser: 'cami-browser', ai: 'deepseek' }
+      return {
+        browser: 'cami-browser',
+        ai: 'deepseek',
+        openaiCompatible: { ...DEFAULT_GOLE_OPENAI_COMPATIBLE }
+      }
     }
     throw error
   }
@@ -1098,6 +1130,9 @@ async function getGolePreferences(): Promise<GolePreferences> {
   }
   if (!isGolePreferences(preferences)) {
     throw new Error('Les préférences Gole contiennent un navigateur ou un fournisseur IA non pris en charge.')
+  }
+  if (!preferences.openaiCompatible) {
+    preferences.openaiCompatible = { ...DEFAULT_GOLE_OPENAI_COMPATIBLE }
   }
   return preferences
 }
@@ -1112,6 +1147,9 @@ async function saveGolePreferences(value: unknown): Promise<GolePreferences> {
   const temporaryFile = `${file}.${randomUUID()}.tmp`
   try {
     await fs.writeFile(temporaryFile, `${JSON.stringify(preferences, null, 2)}\n`, 'utf8')
+    if (process.platform !== 'win32') {
+      await fs.chmod(temporaryFile, 0o600)
+    }
     await fs.rename(temporaryFile, file)
   } catch (error) {
     await fs.rm(temporaryFile, { force: true })
@@ -1635,6 +1673,56 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     return restoreLastWorkspace()
   })
 
+  registerHandler('workspace:trust-status', (event) => {
+    assertTrustedSender(event)
+    const root = requireWorkspace()
+    return {
+      workspacePath: root,
+      decision: workspaceTrustDecision
+    } satisfies WorkspaceTrustInfo
+  })
+
+  registerHandler('workspace:set-trust', async (event, input) => {
+    assertTrustedSender(event)
+    if (input !== 'trusted' && input !== 'restricted') {
+      throw new Error('Décision de confiance workspace invalide.')
+    }
+
+    const root = requireWorkspace()
+    const decision: WorkspaceTrustDecision = input
+    await getWorkspaceTrustStore().setDecision(root, decision)
+    if (workspaceRoot !== root) {
+      throw new Error('Le workspace a changé avant l’enregistrement de sa confiance.')
+    }
+
+    workspaceTrustDecision = decision
+    if (decision === 'restricted') {
+      taskManager.stopAll()
+      goleChatManager.dispose()
+      disposeAllTerminals()
+      await debugManager.setWorkspace(root)
+      await lspManager.dispose()
+    } else {
+      await debugManager.setWorkspace(root)
+      lspManager.setWorkspace(root)
+    }
+
+    return {
+      workspacePath: root,
+      decision
+    } satisfies WorkspaceTrustInfo
+  })
+
+  registerHandler('workspace:initialize-compiled-templates', async (event) => {
+    assertTrustedSender(event)
+    const root = requireWritableWorkspace()
+    const result = await initializeCompiledWorkspaceTemplates(root)
+    if (result.createdFiles.length > 0) {
+      lspManager.reloadWorkspaceConfiguration()
+    }
+    return result
+  })
+
   registerHandler('workspace:read-directory', async (event, input) => {
     assertTrustedSender(event)
     return readWorkspaceDirectory(input)
@@ -1647,6 +1735,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('workspace:write-file', async (event, input, content) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     return writeWorkspaceFile(input, content)
   })
 
@@ -1680,6 +1769,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('git:stage', async (event, paths) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     const entries = parseStringArray(paths, 'Liste des fichiers', 1_000)
     try {
       await stageGitPaths(requireWorkspace(), entries)
@@ -1690,6 +1780,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('git:unstage', async (event, paths) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     const entries = parseStringArray(paths, 'Liste des fichiers', 1_000)
     try {
       await unstageGitPaths(requireWorkspace(), entries)
@@ -1700,6 +1791,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('git:stage-all', async (event) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     try {
       await stageAllGitPaths(requireWorkspace())
     } catch (error) {
@@ -1709,6 +1801,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('git:unstage-all', async (event) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     try {
       await unstageAllGitPaths(requireWorkspace())
     } catch (error) {
@@ -1718,6 +1811,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('git:commit', async (event, message) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     if (typeof message !== 'string' || message.length > 10_000 || message.includes('\0')) {
       throw new Error('Message de validation invalide.')
     }
@@ -1735,6 +1829,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('git:checkout', async (event, branch) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     if (typeof branch !== 'string') {
       throw new Error('Nom de branche invalide.')
     }
@@ -1752,16 +1847,18 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('lsp:ensure', async (event, languageId, filePath) => {
     assertTrustedSender(event)
-    const targetPath = parseWorkspaceFilePath(filePath, 'Chemin du document')
+    requireTrustedWorkspace()
+    const targetPath = await parseExistingWorkspaceFilePath(filePath, 'Chemin du document')
     if (typeof languageId !== 'string' || languageId.length === 0 || languageId.length > 64) {
       throw new Error('Langage du document invalide.')
     }
     return lspManager.ensure(languageId, targetPath)
   })
 
-  registerHandler('lsp:did-open', (event, filePath, languageId, version, text) => {
+  registerHandler('lsp:did-open', async (event, filePath, languageId, version, text) => {
     assertTrustedSender(event)
-    const targetPath = parseWorkspaceFilePath(filePath, 'Chemin du document')
+    requireTrustedWorkspace()
+    const targetPath = await parseExistingWorkspaceFilePath(filePath, 'Chemin du document')
     if (
       typeof languageId !== 'string' ||
       languageId.length === 0 ||
@@ -1777,9 +1874,10 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     lspManager.didOpen(targetPath, languageId, version, text)
   })
 
-  registerHandler('lsp:did-change', (event, filePath, version, text) => {
+  registerHandler('lsp:did-change', async (event, filePath, version, text) => {
     assertTrustedSender(event)
-    const targetPath = parseWorkspaceFilePath(filePath, 'Chemin du document')
+    requireTrustedWorkspace()
+    const targetPath = await parseExistingWorkspaceFilePath(filePath, 'Chemin du document')
     if (
       typeof version !== 'number' ||
       !Number.isInteger(version) ||
@@ -1792,25 +1890,32 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     lspManager.didChange(targetPath, version, text)
   })
 
-  registerHandler('lsp:did-save', (event, filePath) => {
+  registerHandler('lsp:did-save', async (event, filePath) => {
     assertTrustedSender(event)
-    lspManager.didSave(parseWorkspaceFilePath(filePath, 'Chemin du document'))
+    requireTrustedWorkspace()
+    lspManager.didSave(await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'))
   })
 
-  registerHandler('lsp:did-close', (event, filePath) => {
+  registerHandler('lsp:did-close', async (event, filePath) => {
     assertTrustedSender(event)
-    lspManager.didClose(parseWorkspaceFilePath(filePath, 'Chemin du document'))
+    requireTrustedWorkspace()
+    lspManager.didClose(await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'))
   })
 
   registerHandler('lsp:hover', async (event, filePath, position) => {
     assertTrustedSender(event)
-    return lspManager.hover(parseWorkspaceFilePath(filePath, 'Chemin du document'), position)
+    requireTrustedWorkspace()
+    return lspManager.hover(
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
+      position
+    )
   })
 
   registerHandler('lsp:completion', async (event, filePath, position, triggerCharacter) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return lspManager.completion(
-      parseWorkspaceFilePath(filePath, 'Chemin du document'),
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
       position,
       triggerCharacter
     )
@@ -1818,28 +1923,41 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('lsp:definition', async (event, filePath, position) => {
     assertTrustedSender(event)
-    return lspManager.definition(parseWorkspaceFilePath(filePath, 'Chemin du document'), position)
+    requireTrustedWorkspace()
+    return lspManager.definition(
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
+      position
+    )
   })
 
   registerHandler('lsp:references', async (event, filePath, position) => {
     assertTrustedSender(event)
-    return lspManager.references(parseWorkspaceFilePath(filePath, 'Chemin du document'), position)
+    requireTrustedWorkspace()
+    return lspManager.references(
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
+      position
+    )
   })
 
   registerHandler('lsp:document-symbols', async (event, filePath) => {
     assertTrustedSender(event)
-    return lspManager.documentSymbols(parseWorkspaceFilePath(filePath, 'Chemin du document'))
+    requireTrustedWorkspace()
+    return lspManager.documentSymbols(
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document')
+    )
   })
 
   registerHandler('lsp:workspace-symbols', async (event, query) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return lspManager.workspaceSymbols(typeof query === 'string' ? query.slice(0, 200) : '')
   })
 
   registerHandler('lsp:formatting', async (event, filePath, tabSize, insertSpaces) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return lspManager.formatting(
-      parseWorkspaceFilePath(filePath, 'Chemin du document'),
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
       typeof tabSize === 'number' ? tabSize : 2,
       insertSpaces === true
     )
@@ -1847,11 +1965,12 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('lsp:rename', async (event, filePath, position, newName) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     if (typeof newName !== 'string' || newName.length === 0 || newName.length > 512) {
       throw new Error('Nouveau nom invalide.')
     }
     return lspManager.rename(
-      parseWorkspaceFilePath(filePath, 'Chemin du document'),
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
       position,
       newName
     )
@@ -1859,8 +1978,9 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('lsp:signature-help', async (event, filePath, position) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return lspManager.signatureHelp(
-      parseWorkspaceFilePath(filePath, 'Chemin du document'),
+      await parseExistingWorkspaceFilePath(filePath, 'Chemin du document'),
       position
     )
   })
@@ -1869,7 +1989,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     assertTrustedSender(event)
     return taskManager.list(
       requireWorkspace(),
-      parseOptionalWorkspaceFilePath(activeFilePath, 'Fichier actif')
+      await parseOptionalExistingWorkspaceFilePath(activeFilePath, 'Fichier actif')
     )
   })
 
@@ -1878,21 +1998,21 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     if (typeof taskId !== 'string' || taskId.length === 0 || taskId.length > 4_096) {
       throw new Error('Identifiant de tâche invalide.')
     }
-    return taskManager.run(
-      requireWorkspace(),
-      taskId,
-      event.sender,
-      parseOptionalWorkspaceFilePath(activeFilePath, 'Fichier actif')
-    )
+    return workspaceAccess.runTrusted(async (root) => {
+      const activePath = await parseOptionalExistingWorkspaceFilePath(
+        activeFilePath,
+        'Fichier actif'
+      )
+      return taskManager.run(root, taskId, event.sender, activePath)
+    })
   })
 
   registerHandler('tasks:run-file', async (event, filePath) => {
     assertTrustedSender(event)
-    return taskManager.runFile(
-      requireWorkspace(),
-      parseWorkspaceFilePath(filePath, 'Fichier à exécuter'),
-      event.sender
-    )
+    return workspaceAccess.runTrusted(async (root) => {
+      const targetPath = await parseExistingWorkspaceFilePath(filePath, 'Fichier à exécuter')
+      return taskManager.runFile(root, targetPath, event.sender)
+    })
   })
 
   registerHandler('tasks:stop', (event, runId) => {
@@ -1906,12 +2026,13 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
   registerHandler('debug:configurations', async (event, activeFilePath) => {
     assertTrustedSender(event)
     return debugManager.getConfigurations(
-      parseOptionalWorkspaceFilePath(activeFilePath, 'Fichier actif')
+      await parseOptionalExistingWorkspaceFilePath(activeFilePath, 'Fichier actif')
     )
   })
 
   registerHandler('debug:start', async (event, configurationId, breakpoints, activeFilePath) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     if (
       typeof configurationId !== 'string' ||
       configurationId.length === 0 ||
@@ -1922,14 +2043,15 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     return debugManager.start(
       configurationId,
       parseBreakpointFiles(breakpoints),
-      parseOptionalWorkspaceFilePath(activeFilePath, 'Fichier actif')
+      await parseOptionalExistingWorkspaceFilePath(activeFilePath, 'Fichier actif')
     )
   })
 
   registerHandler('debug:start-file', async (event, filePath, breakpoints) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return debugManager.startFile(
-      parseWorkspaceFilePath(filePath, 'Fichier à déboguer'),
+      await parseExistingWorkspaceFilePath(filePath, 'Fichier à déboguer'),
       parseBreakpointFiles(breakpoints)
     )
   })
@@ -1941,54 +2063,64 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('debug:continue', async (event) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     await debugManager.continue()
   })
 
   registerHandler('debug:pause', async (event) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     await debugManager.pause()
   })
 
   registerHandler('debug:next', async (event) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     await debugManager.next()
   })
 
   registerHandler('debug:step-in', async (event) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     await debugManager.stepIn()
   })
 
   registerHandler('debug:step-out', async (event) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     await debugManager.stepOut()
   })
 
   registerHandler('debug:set-breakpoints', async (event, filePath, breakpoints) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return debugManager.setBreakpoints(
-      parseWorkspaceFilePath(filePath, 'Fichier de point d’arrêt'),
+      await parseExistingWorkspaceFilePath(filePath, 'Fichier de point d’arrêt'),
       parseBreakpointInputs(breakpoints)
     )
   })
 
   registerHandler('debug:stack-trace', async (event) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return debugManager.stackTrace()
   })
 
   registerHandler('debug:scopes', async (event, frameId) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return debugManager.scopes(parseInteger(frameId, 'Identifiant de frame'))
   })
 
   registerHandler('debug:variables', async (event, reference) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return debugManager.variables(parseInteger(reference, 'Référence de variable', 1))
   })
 
   registerHandler('debug:evaluate', async (event, expression, frameId) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     if (typeof expression !== 'string' || expression.length > 32_000) {
       throw new Error('Expression de débogage invalide.')
     }
@@ -2011,21 +2143,25 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('workspace:create-file', async (event, parentPath, name) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     return createWorkspaceEntry(parentPath, name, false)
   })
 
   registerHandler('workspace:create-directory', async (event, parentPath, name) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     return createWorkspaceEntry(parentPath, name, true)
   })
 
   registerHandler('workspace:rename', async (event, targetPath, newName) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     return renameWorkspaceEntry(targetPath, newName)
   })
 
   registerHandler('workspace:delete', async (event, targetPath) => {
     assertTrustedSender(event)
+    requireWritableWorkspace()
     await deleteWorkspaceEntry(targetPath)
   })
 
@@ -2058,6 +2194,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('terminal:create', async (event, input) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     return createTerminal(event, input)
   })
 
@@ -2078,6 +2215,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('gole-chat:send', async (event, text, preferences) => {
     const window = assertTrustedSender(event)
+    requireTrustedWorkspace()
     if (!isGolePreferences(preferences)) {
       throw new Error('Sélection de navigateur ou de fournisseur IA Gole invalide.')
     }
@@ -2112,6 +2250,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
 
   registerHandler('terminal:write', (event, id, data) => {
     assertTrustedSender(event)
+    requireTrustedWorkspace()
     if (typeof data !== 'string' || data.length > MAX_TERMINAL_DATA_LENGTH) {
       throw new Error('Entrée terminal invalide.')
     }

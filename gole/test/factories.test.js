@@ -80,6 +80,14 @@ test('deepseek provider keeps the pre-refactor URL and full selector bank', () =
   }
 });
 
+test('OpenAI-compatible provider resolves and validates its base URL', () => {
+  const p = getAIProvider('openai-compatible');
+  assert.strictEqual(p.name, 'openai-compatible');
+  assert.strictEqual(p.label, 'OpenAI-Compatible');
+  assert.match(p.url, /^https?:\/\//);
+  assert.doesNotThrow(() => p.ensureImplemented());
+});
+
 test('unimplemented providers expose ensureImplemented() that throws clearly', () => {
   for (const name of ['hackerai', 'venice', 'mistral']) {
     const p = getAIProvider(name);

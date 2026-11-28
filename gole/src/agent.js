@@ -404,6 +404,7 @@ class DeepSeekAgent {
     if (!this._running || this._abort) return;
     this._abort = true;
     this.browser.abort = true;
+    if (typeof this.browser.stop === 'function') this.browser.stop();
     this._ctrl?.abort();
     logger.warn('Stopping…');
   }

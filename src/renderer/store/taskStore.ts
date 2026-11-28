@@ -113,10 +113,10 @@ export const useTaskStore = create<TaskState>((set) => ({
       )
       set({ tasks, loading: false })
     } catch (error) {
-      set({
-        loading: false,
-        error: error instanceof Error ? error.message : 'Impossible de charger les tâches.'
-      })
+      const message =
+        error instanceof Error ? error.message : 'Impossible de charger les tâches.'
+      set({ loading: false, error: message })
+      useEditorStore.getState().appendOutput('error', `[Tâches] ${message}`)
     }
   },
 

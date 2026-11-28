@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Info,
   ListChecks,
+  ShieldAlert,
   ScrollText,
   Terminal as TerminalIcon,
   Trash2,
@@ -106,6 +107,11 @@ export function BottomPanel(): React.JSX.Element {
   const setPanelOpen = useEditorStore((state) => state.setPanelOpen)
   const setPanelView = useEditorStore((state) => state.setPanelView)
   const workspace = useEditorStore((state) => state.workspace)
+  const isWorkspaceTrusted = useEditorStore(
+    (state) =>
+      state.workspaceTrust?.workspacePath === state.workspace?.path &&
+      state.workspaceTrust?.decision === 'trusted'
+  )
   const openPathSignature = useEditorStore((state) =>
     state.openFiles
       .map((file) => file.path)
@@ -331,7 +337,14 @@ export function BottomPanel(): React.JSX.Element {
           aria-label="Terminal"
           hidden={panelView !== 'terminal'}
         >
-          <TerminalView active={panelOpen && panelView === 'terminal'} />
+          {isWorkspaceTrusted ? (
+            <TerminalView active={panelOpen && panelView === 'terminal'} />
+          ) : (
+            <div className="terminal-restricted" role="status">
+              <ShieldAlert size={18} strokeWidth={1.7} />
+              <p>Le terminal est désactivé tant que le workspace n’est pas approuvé.</p>
+            </div>
+          )}
         </div>
 
         <div

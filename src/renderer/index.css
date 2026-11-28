@@ -1395,6 +1395,125 @@ select:focus-visible,
   background: var(--bg-editor);
 }
 
+.workspace-trust-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 36px;
+  gap: 9px;
+  padding: 5px 12px;
+  border-bottom: 1px solid rgba(228, 181, 97, 0.3);
+  background: rgba(57, 42, 18, 0.72);
+  color: #efc878;
+  font-size: 11px;
+}
+
+.workspace-trust-banner > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.trust-banner-action {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid rgba(239, 200, 120, 0.35);
+  border-radius: 4px;
+  color: #f4d795;
+  font-size: 11px;
+}
+
+.trust-banner-action:hover:not(:disabled) {
+  background: rgba(239, 200, 120, 0.1);
+}
+
+.workspace-trust-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(3, 6, 10, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.workspace-trust-dialog {
+  width: min(520px, 100%);
+  padding: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: #101720;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+  text-align: center;
+}
+
+.workspace-trust-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 15px;
+  place-items: center;
+  border: 1px solid rgba(228, 181, 97, 0.38);
+  border-radius: 14px;
+  background: rgba(228, 181, 97, 0.1);
+  color: var(--warning);
+}
+
+.workspace-trust-kicker {
+  margin: 0 0 6px;
+  color: var(--text-faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.workspace-trust-dialog h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 620;
+}
+
+.workspace-trust-dialog > p:not(.workspace-trust-kicker) {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.workspace-trust-dialog .workspace-trust-error {
+  color: var(--danger);
+}
+
+.workspace-trust-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 23px;
+}
+
+.workspace-trust-actions .primary-button,
+.workspace-trust-actions .secondary-button,
+.workspace-trust-dialog > .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  gap: 7px;
+  padding: 0 12px;
+}
+
+.workspace-trust-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 .tabbar {
   display: flex;
   flex: 0 0 auto;
@@ -1721,6 +1840,24 @@ kbd {
 }
 
 /* Terminal */
+
+.terminal-restricted {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.terminal-restricted svg {
+  color: var(--warning);
+}
+
+.terminal-restricted p {
+  margin: 0;
+}
 
 .terminal-panel {
   display: flex;

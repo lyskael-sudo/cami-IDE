@@ -97,7 +97,7 @@ function printHelp() {
   --save-log           Save conversation log to ${config.GOLE_HOME}/logs/
   --calibrate          Open browser and print DOM info + current provider selectors
   --browser <name>     Browser backend: cami-browser|chromium|firefox|brave|librewolf|tor  (default: config)
-  --ai <name>          AI provider: deepseek|gemini|hackerai|venice|mistral  (default: config)
+  --ai <name>          AI provider: deepseek|gemini|openai-compatible|hackerai|venice|mistral  (default: config)
   -s, --subagents      Let the AI spawn parallel subagents when it decides it needs to
   -v, --version        Print version
   -h, --help           Show this help

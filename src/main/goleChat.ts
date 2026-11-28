@@ -39,6 +39,7 @@ export class GoleChatManager {
   private goleHome: string | null = null
   private browser: GolePreferences['browser'] | null = null
   private ai: GolePreferences['ai'] | null = null
+  private openaiConfigSignature: string | null = null
   private ownerWindow: BrowserWindow | null = null
   private restoreBounds: CompanionBounds | null = null
   private restoreMaximized = false
@@ -62,6 +63,7 @@ export class GoleChatManager {
     }
 
     const owner = window.webContents
+    const openaiConfigSignature = JSON.stringify(preferences.openaiCompatible ?? null)
     if (
       this.child &&
       (this.owner !== owner ||
@@ -70,7 +72,8 @@ export class GoleChatManager {
         this.webkitBinary !== webkitBinary ||
         this.goleHome !== goleHome ||
         this.browser !== preferences.browser ||
-        this.ai !== preferences.ai)
+        this.ai !== preferences.ai ||
+        this.openaiConfigSignature !== openaiConfigSignature)
     ) {
       this.dispose()
     }
@@ -121,6 +124,7 @@ export class GoleChatManager {
     this.goleHome = null
     this.browser = null
     this.ai = null
+    this.openaiConfigSignature = null
     this.ready = false
     this.workerReportedError = false
     this.pendingPrompts = []
@@ -174,6 +178,15 @@ export class GoleChatManager {
       CAMI_GOLE_BROWSER: preferences.browser,
       CAMI_GOLE_AI: preferences.ai
     }
+    if (preferences.openaiCompatible) {
+      childEnv.CAMI_GOLE_OPENAI_BASE_URL = preferences.openaiCompatible.baseUrl
+      childEnv.CAMI_GOLE_OPENAI_API_KEY = preferences.openaiCompatible.apiKey
+      childEnv.CAMI_GOLE_OPENAI_MODEL = preferences.openaiCompatible.model
+    } else {
+      delete childEnv.CAMI_GOLE_OPENAI_BASE_URL
+      delete childEnv.CAMI_GOLE_OPENAI_API_KEY
+      delete childEnv.CAMI_GOLE_OPENAI_MODEL
+    }
     if (layout) {
       childEnv.CAMI_COMPANION_X = String(layout.companionBounds.x)
       childEnv.CAMI_COMPANION_Y = String(layout.companionBounds.y)
@@ -213,6 +226,7 @@ export class GoleChatManager {
     this.goleHome = goleHome
     this.browser = preferences.browser
     this.ai = preferences.ai
+    this.openaiConfigSignature = JSON.stringify(preferences.openaiCompatible ?? null)
     this.ready = false
     this.ownerDestroyedListener = () => this.dispose()
     owner.once('destroyed', this.ownerDestroyedListener)

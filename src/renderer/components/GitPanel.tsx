@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import type { GitChange, GitFileStatusCode } from '../../preload'
 import { useEditorStore } from '../store/editorStore'
+import { formatShortcut } from './shortcutLabels'
 
 function statusLabel(status: GitFileStatusCode): string {
   switch (status) {
@@ -362,7 +363,7 @@ export function GitPanel(): React.JSX.Element {
             value={message}
             rows={3}
             maxLength={10_000}
-            placeholder="Message de validation (Ctrl+Entrée pour valider)"
+            placeholder={`Message de validation (${formatShortcut('Ctrl+Entrée')} pour valider)`}
             aria-label="Message de validation Git"
             onChange={(event) => {
               setMessage(event.target.value)

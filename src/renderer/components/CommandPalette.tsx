@@ -28,7 +28,10 @@ import * as monaco from 'monaco-editor'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { QuickOpenFile } from '../../preload'
 import { flattenDocumentSymbols } from '../lsp/fallbackSymbols'
-import { documentSymbolsWithFallback } from '../lsp/languageServices'
+import {
+  documentSymbolsWithFallback,
+  reloadOpenLanguageServices
+} from '../lsp/languageServices'
 import { useDebugStore } from '../store/debugStore'
 import {
   getErrorMessage,
@@ -37,6 +40,7 @@ import {
 } from '../store/editorStore'
 import { useTaskStore } from '../store/taskStore'
 import { LanguageIcon } from './LanguageIcon'
+import { formatShortcut } from './shortcutLabels'
 
 interface CommandItem {
   id: string
@@ -123,6 +127,11 @@ export function CommandPalette(): React.JSX.Element | null {
   const closePalette = useEditorStore((state) => state.closeCommandPalette)
   const openPalette = useEditorStore((state) => state.openCommandPalette)
   const workspace = useEditorStore((state) => state.workspace)
+  const isWorkspaceTrusted = useEditorStore(
+    (state) =>
+      state.workspaceTrust?.workspacePath === state.workspace?.path &&
+      state.workspaceTrust?.decision === 'trusted'
+  )
   const splitOpen = useEditorStore((state) => state.splitOpen)
   const panelOpen = useEditorStore((state) => state.panelOpen)
   const [query, setQuery] = useState('')
@@ -410,6 +419,46 @@ export function CommandPalette(): React.JSX.Element | null {
           void useTaskStore.getState().loadTasks()
         })
       },
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'initialize-compiled-workspace-tasks',
+            label: 'Cami: Initialize C / C++ / Rust Workspace Tasks',
+            detail: 'Créer les tâches et serveurs de langage de démarrage',
+            icon: Code2,
+            run: closeThen(() => {
+              void (async () => {
+                try {
+                  const result =
+                    await window.electronAPI.workspace.initializeCompiledTemplates()
+                  await useTaskStore.getState().loadTasks()
+                  if (result.createdFiles.length > 0) {
+                    await reloadOpenLanguageServices()
+                  }
+                  const messages = [
+                    result.createdFiles.length > 0
+                      ? `Créé : ${result.createdFiles.join(', ')}`
+                      : 'Aucun nouveau fichier de configuration créé.',
+                    result.skippedFiles.length > 0
+                      ? `Conservé (déjà présent) : ${result.skippedFiles.join(', ')}`
+                      : ''
+                  ].filter(Boolean)
+                  getState().appendOutput(
+                    result.createdFiles.length > 0 ? 'success' : 'info',
+                    messages.join(' · ')
+                  )
+                } catch (error) {
+                  getState().appendOutput(
+                    'error',
+                    `Initialisation C / C++ / Rust impossible : ${
+                      error instanceof Error ? error.message : String(error)
+                    }`
+                  )
+                }
+                getState().showPanel('output')
+              })()
+            })
+          }
+        : null,
       {
         id: 'show-outline',
         label: 'Afficher le plan du fichier',
@@ -525,7 +574,15 @@ export function CommandPalette(): React.JSX.Element | null {
     ]
 
     return items.filter((item): item is CommandItem => item !== null)
-  }, [closePalette, openPalette, panelOpen, splitOpen, store, workspace])
+  }, [
+    closePalette,
+    isWorkspaceTrusted,
+    openPalette,
+    panelOpen,
+    splitOpen,
+    store,
+    workspace
+  ])
 
   const filteredFiles = useMemo(
     () =>
@@ -913,7 +970,7 @@ export function CommandPalette(): React.JSX.Element | null {
           >
             <FileSearch size={13} strokeWidth={1.9} />
             Fichiers
-            <kbd>Ctrl+P</kbd>
+            <kbd>{formatShortcut('Ctrl+P')}</kbd>
           </button>
           <button
             type="button"
@@ -922,7 +979,7 @@ export function CommandPalette(): React.JSX.Element | null {
           >
             <Search size={13} strokeWidth={1.9} />
             Commandes
-            <kbd>Ctrl+Shift+P</kbd>
+            <kbd>{formatShortcut('Ctrl+Shift+P')}</kbd>
           </button>
           <button
             type="button"
@@ -935,7 +992,7 @@ export function CommandPalette(): React.JSX.Element | null {
           >
             <Code2 size={13} strokeWidth={1.9} />
             Symboles
-            <kbd>Ctrl+Shift+O</kbd>
+            <kbd>{formatShortcut('Ctrl+Shift+O')}</kbd>
           </button>
           {mode === 'tasks' || mode === 'debug' ? (
             <span className="command-mode-chip">
@@ -1103,7 +1160,7 @@ export function CommandPalette(): React.JSX.Element | null {
                     <span className="command-item-detail">{entry.detail}</span>
                   </span>
                   {entry.shortcut ? (
-                    <kbd className="command-shortcut">{entry.shortcut}</kbd>
+                    <kbd className="command-shortcut">{formatShortcut(entry.shortcut)}</kbd>
                   ) : null}
                 </button>
               )

@@ -114,7 +114,10 @@ monaco.editor.defineTheme('cami-dark', {
   }
 })
 
-function editorOptions(settings: EditorSettings): monaco.editor.IStandaloneEditorConstructionOptions {
+function editorOptions(
+  settings: EditorSettings,
+  readOnly: boolean
+): monaco.editor.IStandaloneEditorConstructionOptions {
   return {
     automaticLayout: false,
     fontFamily: '"SFMono-Regular", "Cascadia Code", "Liberation Mono", Menlo, Consolas, monospace',
@@ -175,6 +178,7 @@ function editorOptions(settings: EditorSettings): monaco.editor.IStandaloneEdito
     fixedOverflowWidgets: true,
     accessibilitySupport: 'auto',
     ariaLabel: 'Éditeur de code Cami',
+    readOnly,
     theme: 'cami-dark'
   }
 }
@@ -308,6 +312,11 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
       ) ?? null
   )
   const settings = useEditorStore((state) => state.settings)
+  const isWorkspaceTrusted = useEditorStore(
+    (state) =>
+      state.workspaceTrust?.workspacePath === state.workspace?.path &&
+      state.workspaceTrust?.decision === 'trusted'
+  )
   const pendingReveal = useEditorStore((state) => state.pendingReveal)
   const breakpoints = useDebugStore((state) =>
     activeFile ? (state.breakpoints[activeFile.path] ?? EMPTY_BREAKPOINTS) : EMPTY_BREAKPOINTS
@@ -333,7 +342,10 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
     }
 
     const initialSettings = useEditorStore.getState().settings
-    const editor = monaco.editor.create(container, editorOptions(initialSettings))
+    const editor = monaco.editor.create(
+      container,
+      editorOptions(initialSettings, !isWorkspaceTrusted)
+    )
     editorRef.current = editor
 
     const contentSubscription = editor.onDidChangeModelContent(() => {
@@ -431,7 +443,7 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
       currentModelPathRef.current = null
       lastActivePathRef.current = null
     }
-  }, [pane])
+  }, [isWorkspaceTrusted, pane])
 
   useEffect(() => {
     const editor = editorRef.current
@@ -534,6 +546,7 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
 
     editor.updateOptions({
       fontSize: settings.fontSize,
+      readOnly: !isWorkspaceTrusted,
       tabSize: settings.tabSize,
       fontLigatures: settings.fontLigatures,
       lineNumbers: settings.lineNumbers,
@@ -552,7 +565,7 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
         insertSpaces: true
       })
     }
-  }, [settings])
+  }, [isWorkspaceTrusted, settings])
 
   useEffect(() => {
     const editor = editorRef.current

@@ -4,7 +4,7 @@ Cami est un IDE de bureau en cours de création, conçu pour offrir une expérie
 
 > **État du projet :** prototype fonctionnel en évolution. Plusieurs fonctions centrales d’un IDE sont déjà présentes, mais Cami n’a pas encore la parité avec un IDE mature. Les fonctions décrites ci-dessous reflètent le code du dépôt, pas une promesse de compatibilité complète.
 
-**Dernière mise à jour :** 15 novembre 2026
+**Dernière mise à jour :** 28 novembre 2026
 
 ## Sommaire
 
@@ -39,11 +39,14 @@ Cami est un IDE de bureau en cours de création, conçu pour offrir une expérie
 ### Développement
 
 - Terminal intégré basé sur xterm.js et node-pty.
-- Lancement de Gole avec choix persistant du navigateur (Cami/WebKit, Chromium, Firefox, Brave, LibreWolf ou Tor Browser) et du fournisseur IA (DeepSeek ou Gemini). Les navigateurs externes doivent être disponibles sur le système.
+- Lancement de Gole avec choix persistant du navigateur (Cami/WebKit, Chromium, Firefox, Brave, LibreWolf ou Tor Browser) et du fournisseur IA (DeepSeek, Gemini ou API compatible OpenAI/locale). Les API compatibles prennent une URL de base, un modèle et une clé facultative.
+- Fournisseur Gole **OpenAI-Compatible / Local API** pour Ollama, llama.cpp Server, OpenRouter ou tout endpoint compatible `POST /chat/completions`. Aucun navigateur ni compte web n’est requis. Les réglages, dont la clé API facultative, sont enregistrés avec des permissions restreintes dans `userData/gole/preferences.json`, jamais dans les fichiers du workspace.
+- Confiance par workspace persistée dans `userData/workspace-trust.json`. Un workspace non approuvé utilise le mode restreint : édition en lecture seule, aucune tâche, aucun terminal, aucun serveur LSP/DAP ni outil Gole autorisé.
 - Chat Gole intégré à la barre latérale : état d’exécution, appels d’outils et réponses visibles dans Cami ; les changements de fichiers sont repris par l’explorateur et l’éditeur.
 - Gole reçoit la consigne d’écrire en français et en anglais, côte à côte, les commentaires et docstrings qu’il ajoute ou modifie ; il doit éviter les commentaires inutiles. C’est une instruction au modèle, pas une garantie mécanique.
 - Vue Git : état du dépôt, diff, staging, commit et changement de branche.
-- Tâches issues des scripts `package.json` ou de fichiers `tasks.json`.
+- Tâches issues des scripts `package.json` ou des fichiers `.cami/tasks.json` et `.vscode/tasks.json`, avec validation JSON, champs obligatoires et vérification des exécutables dans `PATH`.
+- Commande **« Cami: Initialize C / C++ / Rust Workspace Tasks »** dans `Ctrl/Cmd+Shift+P`, qui crée `.cami/tasks.json` et `.cami/language-servers.json` sans écraser les fichiers existants.
 - Exécution directe de certains fichiers : JavaScript, TypeScript (si `tsx` ou `ts-node` est installé), Python, Go, Ruby, PHP et scripts shell.
 - Débogueur Node.js et prise en charge d’adaptateurs compatibles avec le protocole DAP, selon leur configuration.
 - Intégration Language Server Protocol (LSP) : diagnostics, complétion, navigation, symboles, renommage et formatage, selon le serveur utilisé.
@@ -68,10 +71,9 @@ Monaco reconnaît déjà un ensemble de langages pour la coloration syntaxique. 
 
 Les éléments suivants sont des besoins identifiés, pas des fonctionnalités actuellement garanties :
 
-- Étendre les tests automatisés au-delà de Gole : composants Cami, IPC, système de fichiers, processus et scénarios d’intégration.
+- Étendre les tests automatisés aux composants React, aux appels IPC Electron complets et à davantage de scénarios d’intégration.
 - Installation, activation, désactivation et mise à jour d’extensions depuis une interface dédiée.
-- Un système clair de confiance par workspace avant le lancement de tâches ou de serveurs configurés par le projet.
-- Des workflows intégrés et testés de compilation, exécution et débogage pour C, C++, Rust et d’autres langages.
+- Des workflows plus complets de compilation, exécution et débogage pour C, C++, Rust et d’autres langages.
 - Des fonctions Git plus avancées : pull, push, résolution de conflits et historique visuel complet.
 - Des préférences persistantes plus étendues, des thèmes configurables et des paramètres par workspace.
 - Une expérience de recherche et d’indexation validée sur de très grands dépôts.
@@ -124,7 +126,11 @@ npm ci
 npm run dev
 ```
 
-Dans le panneau **Gole**, choisissez un navigateur et un fournisseur IA, puis cliquez sur **Appliquer** avant d’envoyer un message. Le choix est enregistré dans les données utilisateur de Cami. Par défaut, Gole utilise **Navigateur Cami** (WebKitGTK, Linux uniquement) et **DeepSeek**. Chromium, Firefox, Brave, LibreWolf et Tor Browser nécessitent que le navigateur choisi soit installé et disponible ; leurs fenêtres ne sont pas positionnées par Cami. Gemini est également disponible, sous réserve d’une connexion valide chez Google. Gole et le navigateur Cami/WebKit sont inclus dans le paquet Linux ; le paquet utilise le runtime Node embarqué par Electron. Les données de Gole sont stockées dans le dossier utilisateur de Cami ; au premier lancement, les fichiers de `~/.gole` sont copiés sans écraser les données déjà présentes. L’ancien dossier n’est pas supprimé. Le profil du navigateur conserve localement les cookies et les données de site, mais Cami ne mémorise ni ne stocke les mots de passe et ne peut garantir qu’un fournisseur conservera une session valide. Consultez la section [Dépannage de Gole et DeepSeek](#dépannage-de-gole-et-deepseek) en cas de demande de reconnexion. Gole garde l’accès à ses outils locaux de fichiers et de commandes ; ne le lancez que dans un workspace de confiance.
+Dans le panneau **Gole**, choisissez un navigateur et un fournisseur IA, puis cliquez sur **Appliquer** avant d’envoyer un message. Le choix est enregistré dans les données utilisateur de Cami. Par défaut, Gole utilise **Navigateur Cami** (WebKitGTK, Linux uniquement) et **DeepSeek**. Chromium, Firefox, Brave, LibreWolf et Tor Browser nécessitent que le navigateur choisi soit installé et disponible ; leurs fenêtres ne sont pas positionnées par Cami. Gemini est également disponible, sous réserve d’une connexion valide chez Google.
+
+Pour Ollama, llama.cpp Server, OpenRouter ou un autre endpoint compatible OpenAI, sélectionnez **OpenAI-Compatible / Local API**, renseignez l’URL de base et le modèle, puis ajoutez une clé uniquement si l’endpoint en exige une. Cet mode utilise directement `POST /chat/completions` : il ne nécessite ni navigateur web ni session persistante. La configuration Gole est stockée dans le dossier utilisateur de Cami avec des permissions restreintes sur les plateformes Unix ; elle ne doit pas être placée dans `gole.config.json` ou les fichiers du workspace.
+
+Gole et le navigateur Cami/WebKit sont inclus dans le paquet Linux ; le paquet utilise le runtime Node embarqué par Electron. Les données de Gole sont stockées dans le dossier utilisateur de Cami ; au premier lancement, les fichiers de `~/.gole` sont copiés sans écraser les données déjà présentes. L’ancien dossier n’est pas supprimé. Les profils de navigateur conservent localement les cookies et les données de site. Cami ne mémorise ni ne stocke les mots de passe des fournisseurs web et ne peut garantir qu’une session restera valide. Consultez la section [Dépannage de Gole et DeepSeek](#dépannage-de-gole-et-deepseek) en cas de demande de reconnexion.
 
 Le chat Gole est aussi disponible avec l’icône robot de la barre d’activité. Ouvrez d’abord un workspace, puis envoyez un message : Cami démarre Gole en arrière-plan avec ce workspace et affiche les étapes d’outils et la réponse. Les fichiers modifiés sont détectés par le watcher de Cami ; les buffers propres déjà ouverts sont rechargés, tandis que les buffers non enregistrés sont conservés et un avertissement est ajouté à la vue Sortie en cas de conflit. Les commandes de Gole s’exécutent dans son propre processus (elles ne sont pas saisies dans le terminal xterm de Cami), mais leurs résultats sont également ajoutés à Sortie. Avec **Navigateur Cami**, le navigateur C++/WebKitGTK s’ouvre dans une fenêtre GTK séparée, positionnée près de Cami (à droite si l’espace le permet, sinon à gauche). Le gestionnaire de fenêtres peut ajuster cette position, notamment sous Wayland ; la fenêtre reste déplaçable.
 
@@ -217,6 +223,8 @@ Les serveurs LSP personnalisés peuvent être déclarés dans `.cami/language-se
 
 Les configurations de lancement et de débogage sont lues depuis `.cami/launch.json` ou `.vscode/launch.json`. La prise en charge dépend du type de configuration et de la présence de l’exécutable ou de l’adaptateur concerné.
 
+Depuis la palette de commandes, **Cami: Initialize C / C++ / Rust Workspace Tasks** crée les modèles `.cami/tasks.json` et `.cami/language-servers.json`. La génération ne remplace jamais un fichier existant. Les erreurs de JSON, les champs obligatoires manquants ou les binaires absents sont affichés dans la sortie Cami.
+
 ## Raccourcis
 
 Les raccourcis utilisent `Ctrl` sous Windows/Linux et `⌘` sous macOS, sauf indication contraire.
@@ -249,19 +257,17 @@ Les barres latérales et le panneau inférieur peuvent aussi être redimensionn�
 - Les opérations de lecture et d’écriture de fichiers sont limitées au workspace et les liens symboliques sont résolus avant l’accès.
 - Le terminal intégré donne accès au shell de l’utilisateur : il a volontairement les capacités du compte qui exécute Cami.
 - Le chat Gole peut lire et modifier les fichiers et exécuter des commandes locales avec les droits de l’utilisateur. N’envoyez pas d’informations sensibles à un fournisseur IA et ne l’utilisez que dans un workspace de confiance.
-- Les intégrations IA sélectionnables dans le panneau Cami sont celles qui sont implémentées et testées (DeepSeek et Gemini). HackerAI, Venice et Mistral sont encore des adaptateurs incomplets dans Gole et ne sont donc pas proposés comme choix fonctionnels.
+- Les intégrations IA sélectionnables sont DeepSeek, Gemini et OpenAI-Compatible / Local API. HackerAI, Venice et Mistral sont encore des adaptateurs incomplets dans Gole et ne sont donc pas proposés comme choix fonctionnels.
 - Les serveurs de langage externes ont leurs propres dépendances, consommation mémoire et niveau de sécurité ; Cami ne les inclut pas dans ses installateurs.
 - Le build signale encore des chunks volumineux associés à Monaco ; l’impact sur la mémoire une fois un fichier ouvert reste à mesurer.
-- `npm test` vérifie TypeScript et exécute les tests de Gole ; une couverture automatisée plus large des composants de Cami et des scénarios d’intégration reste à ajouter.
+- `npm test` vérifie TypeScript, les frontières de chemins et la confiance workspace, les conflits de fichiers, les configurations compilées et exécute les tests de Gole.
 
 ## Feuille de route
 
 Cette liste décrit des axes de travail ; elle ne constitue pas un engagement de livraison.
 
-1. Ajouter des tests automatisés aux composants critiques (IPC, système de fichiers, tâches et processus).
-2. Mettre en place une confirmation de confiance avant l’exécution initiale des outils d’un workspace.
-3. Rendre reproductibles les mesures de mémoire et de démarrage, puis profiler de grands espaces de travail et les plateformes prises en charge.
-4. Réduire progressivement le coût des chunks Monaco et mesurer l’usage mémoire avec un fichier et un serveur de langage actifs.
+1. Rendre reproductibles les mesures de mémoire et de démarrage, puis profiler de grands espaces de travail et les plateformes prises en charge.
+2. Réduire progressivement le coût des chunks Monaco et mesurer l’usage mémoire avec un fichier et un serveur de langage actifs.
 5. Compléter les workflows de compilation, d’exécution et de débogage C/C++/Rust et les documenter.
 6. Évaluer une implémentation native en Rust uniquement pour un composant identifié comme coûteux par profilage. Un module Rust isolé ne réduit pas, à lui seul, la mémoire de base d’Electron et peut même l’augmenter s’il ajoute un processus.
 7. Ajouter progressivement les fonctions attendues d’un IDE de production (extensions, Git avancé, accessibilité, distribution et mises à jour).

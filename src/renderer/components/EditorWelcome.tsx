@@ -1,12 +1,14 @@
 import { FolderOpen, Keyboard } from 'lucide-react'
 import { useEditorStore } from '../store/editorStore'
+import { formatShortcut, isMacPlatform } from './shortcutLabels'
 
 export function EditorWelcome(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
   const openWorkspace = useEditorStore((state) => state.openWorkspace)
   const setSidebarView = useEditorStore((state) => state.setSidebarView)
   const openCommandPalette = useEditorStore((state) => state.openCommandPalette)
-  const modifierKey = window.electronAPI.platform === 'darwin' ? '⌘' : 'Ctrl'
+  const modifierKey = isMacPlatform() ? '⌘' : 'Ctrl'
+  const commandPaletteShortcut = formatShortcut('Ctrl+Shift+P')
 
   return (
     <div className="editor-welcome">
@@ -79,7 +81,7 @@ export function EditorWelcome(): React.JSX.Element {
 
       <p className="welcome-hint">
         <Keyboard size={13} strokeWidth={1.8} />
-        Astuce : Ctrl+Maj+P ouvre toutes les commandes de Cami.
+        Astuce : {commandPaletteShortcut} ouvre toutes les commandes de Cami.
       </p>
     </div>
   )

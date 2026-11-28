@@ -6,6 +6,7 @@ const GeminiProvider   = require('./gemini');
 const HackerAIProvider = require('./hackerai');
 const VeniceProvider   = require('./venice');
 const MistralProvider  = require('./mistral');
+const OpenAICompatibleProvider = require('./openai-compatible');
 
 // Aliases (case-insensitive) → provider class
 const REGISTRY = {
@@ -14,6 +15,7 @@ const REGISTRY = {
   hackerai : HackerAIProvider,
   venice   : VeniceProvider,
   mistral  : MistralProvider,
+  'openai-compatible': OpenAICompatibleProvider,
 };
 
 const VALID = Object.keys(REGISTRY);

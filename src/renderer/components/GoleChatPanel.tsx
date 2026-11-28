@@ -3,7 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { GoleAIProvider, GoleBrowser, GoleChatEvent, GolePreferences } from '../../preload'
 import { useEditorStore } from '../store/editorStore'
 
-const DEFAULT_PREFERENCES: GolePreferences = { browser: 'cami-browser', ai: 'deepseek' }
+const DEFAULT_PREFERENCES: GolePreferences = {
+  browser: 'cami-browser',
+  ai: 'deepseek',
+  openaiCompatible: {
+    baseUrl: 'http://localhost:11434/v1',
+    apiKey: '',
+    model: 'llama3.2'
+  }
+}
 const BROWSERS: { value: GoleBrowser; label: string }[] = [
   { value: 'cami-browser', label: 'Navigateur Cami' },
   { value: 'chromium', label: 'Chromium' },
@@ -14,7 +22,8 @@ const BROWSERS: { value: GoleBrowser; label: string }[] = [
 ]
 const AI_PROVIDERS: { value: GoleAIProvider; label: string }[] = [
   { value: 'deepseek', label: 'DeepSeek' },
-  { value: 'gemini', label: 'Gemini' }
+  { value: 'gemini', label: 'Gemini' },
+  { value: 'openai-compatible', label: 'OpenAI-Compatible / Local API' }
 ]
 
 type ChatEntryKind = 'user' | 'assistant' | 'thought' | 'tool' | 'result' | 'error'
@@ -46,6 +55,11 @@ function displayResult(result: unknown): string {
 
 export function GoleChatPanel(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
+  const isWorkspaceTrusted = useEditorStore(
+    (state) =>
+      state.workspaceTrust?.workspacePath === state.workspace?.path &&
+      state.workspaceTrust?.decision === 'trusted'
+  )
   const openWorkspace = useEditorStore((state) => state.openWorkspace)
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [draft, setDraft] = useState('')
@@ -61,7 +75,10 @@ export function GoleChatPanel(): React.JSX.Element {
   const [savingPreferences, setSavingPreferences] = useState(false)
   const messagesRef = useRef<HTMLDivElement>(null)
   const preferencesChanged =
-    preferences.browser !== savedPreferences.browser || preferences.ai !== savedPreferences.ai
+    preferences.browser !== savedPreferences.browser ||
+    preferences.ai !== savedPreferences.ai ||
+    JSON.stringify(preferences.openaiCompatible) !==
+      JSON.stringify(savedPreferences.openaiCompatible)
 
   const appendEntry = (kind: ChatEntryKind, text: string): void => {
     setEntries((current) => [...current, { id: crypto.randomUUID(), kind, text }])
@@ -154,6 +171,13 @@ export function GoleChatPanel(): React.JSX.Element {
   }, [workspace?.path])
 
   useEffect(() => {
+    if (!isWorkspaceTrusted) {
+      setBusy(false)
+      setStatus('idle')
+    }
+  }, [isWorkspaceTrusted])
+
+  useEffect(() => {
     const container = messagesRef.current
     if (container) {
       container.scrollTop = container.scrollHeight
@@ -176,7 +200,14 @@ export function GoleChatPanel(): React.JSX.Element {
 
   const sendMessage = async (): Promise<void> => {
     const text = draft.trim()
-    if (!text || busy || !workspace || preferencesChanged || !preferencesLoaded) {
+    if (
+      !text ||
+      busy ||
+      !workspace ||
+      !isWorkspaceTrusted ||
+      preferencesChanged ||
+      !preferencesLoaded
+    ) {
       return
     }
 
@@ -262,6 +293,70 @@ export function GoleChatPanel(): React.JSX.Element {
             ))}
           </select>
         </label>
+        {preferences.ai === 'openai-compatible' ? (
+          <>
+            <label>
+              <span>URL de base</span>
+              <input
+                type="url"
+                value={preferences.openaiCompatible?.baseUrl ?? 'http://localhost:11434/v1'}
+                disabled={!preferencesLoaded || busy || savingPreferences}
+                placeholder="http://localhost:11434/v1"
+                onChange={(event) => {
+                  const baseUrl = event.target.value
+                  setPreferences((current) => ({
+                    ...current,
+                    openaiCompatible: {
+                      baseUrl,
+                      apiKey: current.openaiCompatible?.apiKey ?? '',
+                      model: current.openaiCompatible?.model ?? 'llama3.2'
+                    }
+                  }))
+                }}
+              />
+            </label>
+            <label>
+              <span>Modèle</span>
+              <input
+                type="text"
+                value={preferences.openaiCompatible?.model ?? 'llama3.2'}
+                disabled={!preferencesLoaded || busy || savingPreferences}
+                placeholder="llama3.2"
+                onChange={(event) => {
+                  const model = event.target.value
+                  setPreferences((current) => ({
+                    ...current,
+                    openaiCompatible: {
+                      baseUrl: current.openaiCompatible?.baseUrl ?? 'http://localhost:11434/v1',
+                      apiKey: current.openaiCompatible?.apiKey ?? '',
+                      model
+                    }
+                  }))
+                }}
+              />
+            </label>
+            <label>
+              <span>Clé API (facultative)</span>
+              <input
+                type="password"
+                value={preferences.openaiCompatible?.apiKey ?? ''}
+                disabled={!preferencesLoaded || busy || savingPreferences}
+                placeholder="Non requise pour Ollama ou llama.cpp"
+                onChange={(event) => {
+                  const apiKey = event.target.value
+                  setPreferences((current) => ({
+                    ...current,
+                    openaiCompatible: {
+                      baseUrl: current.openaiCompatible?.baseUrl ?? 'http://localhost:11434/v1',
+                      apiKey,
+                      model: current.openaiCompatible?.model ?? 'llama3.2'
+                    }
+                  }))
+                }}
+              />
+            </label>
+          </>
+        ) : null}
         <button
           type="button"
           className="gole-settings-apply"
@@ -289,6 +384,12 @@ export function GoleChatPanel(): React.JSX.Element {
             <button type="button" className="primary-button" onClick={() => void openWorkspace()}>
               Ouvrir un dossier
             </button>
+          </div>
+        ) : !isWorkspaceTrusted ? (
+          <div className="gole-chat-empty">
+            <Bot size={25} strokeWidth={1.5} />
+            <strong>Gole est désactivé</strong>
+            <span>Faites confiance à ce workspace pour autoriser les outils de fichiers et de commandes.</span>
           </div>
         ) : entries.length === 0 ? (
           <div className="gole-chat-empty">
@@ -327,7 +428,13 @@ export function GoleChatPanel(): React.JSX.Element {
           aria-label="Message pour Gole"
           placeholder={workspace ? 'Demander à Gole…' : 'Ouvrez un workspace pour commencer'}
           value={draft}
-          disabled={!workspace || busy || !preferencesLoaded || preferencesChanged}
+          disabled={
+            !workspace ||
+            !isWorkspaceTrusted ||
+            busy ||
+            !preferencesLoaded ||
+            preferencesChanged
+          }
           rows={3}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -358,7 +465,13 @@ export function GoleChatPanel(): React.JSX.Element {
               className="gole-chat-send"
               title="Envoyer à Gole"
               aria-label="Envoyer à Gole"
-              disabled={!draft.trim() || !workspace || !preferencesLoaded || preferencesChanged}
+              disabled={
+                !draft.trim() ||
+                !workspace ||
+                !isWorkspaceTrusted ||
+                !preferencesLoaded ||
+                preferencesChanged
+              }
               onClick={() => void sendMessage()}
             >
               <Send size={14} />

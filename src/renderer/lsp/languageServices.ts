@@ -742,6 +742,15 @@ async function closeDocument(filePath: string, notifyServer: boolean): Promise<v
   useLanguageStore.getState().clearSymbols(filePath)
 }
 
+export async function reloadOpenLanguageServices(): Promise<void> {
+  const files = useEditorStore.getState().openFiles
+  await Promise.all(
+    [...openDocuments.keys()].map((filePath) => closeDocument(filePath, false))
+  )
+  failedLanguages.clear()
+  await Promise.all(files.map((file) => openDocument(file)))
+}
+
 export async function openDocumentsForLanguages(languages: Set<string>): Promise<void> {
   if (!canSyncDocuments()) {
     return

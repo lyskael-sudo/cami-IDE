@@ -18,7 +18,7 @@ const GOLE_HOME = process.env.CAMI_GOLE_HOME
 const defaults = {
   // Selection (overridable via CLI --browser / --ai and ~/.gole/config.json)
   BROWSER        : 'chromium',          // chromium | firefox | brave | librewolf | tor | webkit
-  AI             : 'deepseek',          // deepseek | gemini | hackerai | venice | mistral
+  AI             : 'deepseek',          // deepseek | gemini | openai-compatible | hackerai | venice | mistral
 
   // Browser
   GOLE_URL       : 'https://chat.deepseek.com', // default URL (provider overrides this)

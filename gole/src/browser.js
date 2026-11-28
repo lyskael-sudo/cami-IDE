@@ -55,6 +55,10 @@ class DeepSeekBrowser {
     this.browserName = browserName || config.BROWSER || 'chromium';
     this.adapter     = getBrowserAdapter(this.browserName);
     this.provider    = getAIProvider(providerName || config.AI || 'deepseek');
+    this._apiMode = this.provider.name === 'openai-compatible';
+    this._apiMessages = [];
+    this._apiPendingReply = null;
+    this._apiAbortController = null;
     this.context     = null;
     this.page        = null;
     this._closed     = false;
@@ -85,6 +89,15 @@ class DeepSeekBrowser {
   }
 
   async launch() {
+    if (this._apiMode) {
+      this.provider.ensureImplemented();
+      if (!process.env.CAMI_GOLE_OPENAI_MODEL?.trim()) {
+        throw new Error('OpenAI-Compatible: le nom du modèle est requis.');
+      }
+      logger.success(`API compatible prêt (${this.provider.label})`);
+      this._closed = false;
+      return;
+    }
     logger.info('Launching browser with persistent session...');
     this.adapter.ensureAvailable();
     if (typeof this.provider.ensureImplemented === 'function') this.provider.ensureImplemented();
@@ -113,11 +126,29 @@ class DeepSeekBrowser {
   async close() {
     if (this._closed) return;
     this._closed = true;
+    if (this._apiMode) {
+      this._apiAbortController?.abort();
+      this._apiAbortController = null;
+      return;
+    }
     try { await this.context?.close(); } catch {}
+  }
+
+  stop() {
+    if (this._apiMode) {
+      this.abort = true;
+      this._apiAbortController?.abort();
+    }
   }
 
   /** Restart the browser in headless / headed mode (session dir is kept) */
   async relaunch(headless) {
+    if (this._apiMode) {
+      this._apiMessages = [];
+      this._apiPendingReply = null;
+      this._closed = false;
+      return;
+    }
     config.HEADLESS = headless;
     await this.close();
     this._closed = false;
@@ -173,6 +204,11 @@ class DeepSeekBrowser {
   }
 
   async newChat() {
+    if (this._apiMode) {
+      this._apiMessages = [];
+      this._apiPendingReply = null;
+      return;
+    }
     // Try clicking the "New Chat" button in the sidebar
     for (const sel of this.SEL.newChat) {
       try {
@@ -325,6 +361,59 @@ class DeepSeekBrowser {
   // ── Sending Messages ───────────────────────────────────────────────────────
 
   async sendMessage(text) {
+    if (this._apiMode) {
+      const baseUrl = String(process.env.CAMI_GOLE_OPENAI_BASE_URL || 'http://localhost:11434/v1').trim().replace(/\/+$/, '');
+      const endpoint = baseUrl.endsWith('/chat/completions')
+        ? baseUrl
+        : `${baseUrl}/chat/completions`;
+      const model = String(process.env.CAMI_GOLE_OPENAI_MODEL || '').trim();
+      const apiKey = String(process.env.CAMI_GOLE_OPENAI_API_KEY || '').trim();
+      this._apiPendingReply = null;
+      this._apiAbortController = new AbortController();
+      this._apiMessages.push({ role: 'user', content: text });
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model,
+            messages: this._apiMessages,
+            temperature: 0.2,
+            stream: false
+          }),
+          signal: this._apiAbortController.signal
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error(
+            `API OpenAI-compatible (${response.status}) : ${detail.slice(0, 2_000) || response.statusText}`
+          );
+        }
+        const payload = await response.json();
+        const reply =
+          payload?.choices?.[0]?.message?.content ||
+          payload?.choices?.[0]?.text ||
+          payload?.message?.content ||
+          null;
+        if (typeof reply !== 'string' || !reply.trim()) {
+          throw new Error('La réponse OpenAI-compatible ne contient aucun contenu texte.');
+        }
+        this._apiMessages.push({ role: 'assistant', content: reply });
+        this._apiPendingReply = reply;
+        this._lastSentMessage = text;
+        return;
+      } catch (error) {
+        if (error?.name === 'AbortError') {
+          throw new Error('Requête OpenAI-compatible arrêtée.');
+        }
+        throw error instanceof Error ? error : new Error(String(error));
+      } finally {
+        this._apiAbortController = null;
+      }
+    }
     await this._ensureLoggedIn();
     if (this.rateLimiter) await this.rateLimiter.take();
 
@@ -421,6 +510,13 @@ class DeepSeekBrowser {
    *     no stop/loading indicator is visible → done.
    */
   async waitForResponse(expectNew = true) {
+    if (this._apiMode) {
+      if (this.abort) {
+        this.abort = false;
+        return null;
+      }
+      return this._apiPendingReply;
+    }
     if (await this._recoverFromLogin()) {
       // The message was re-sent after the re-login: skip the "wait for a new
       // message" phase (the counter may already be higher) and re-stabilise.

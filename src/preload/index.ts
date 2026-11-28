@@ -42,6 +42,13 @@ export interface WorkspaceInfo {
   name: string
 }
 
+export type WorkspaceTrustDecision = 'trusted' | 'restricted'
+
+export interface WorkspaceTrustInfo {
+  workspacePath: string
+  decision: WorkspaceTrustDecision | 'untrusted'
+}
+
 export interface QuickOpenFile {
   path: string
   relativePath: string
@@ -72,6 +79,11 @@ export interface FileContents {
 export interface WriteFileResult {
   size: number
   mtimeMs: number
+}
+
+export interface WorkspaceTemplateResult {
+  createdFiles: string[]
+  skippedFiles: string[]
 }
 
 export interface SearchOptions {
@@ -309,11 +321,18 @@ export type GoleChatEvent =
   | { type: 'error'; message: string; requestId?: string | null }
 
 export type GoleBrowser = 'cami-browser' | 'chromium' | 'firefox' | 'brave' | 'librewolf' | 'tor'
-export type GoleAIProvider = 'deepseek' | 'gemini'
+export type GoleAIProvider = 'deepseek' | 'gemini' | 'openai-compatible'
+
+export interface GoleOpenAICompatiblePreferences {
+  baseUrl: string
+  apiKey: string
+  model: string
+}
 
 export interface GolePreferences {
   browser: GoleBrowser
   ai: GoleAIProvider
+  openaiCompatible?: GoleOpenAICompatiblePreferences
 }
 
 export interface TaskDefinition {
@@ -487,6 +506,9 @@ export interface WorkspaceAPI {
   open: () => Promise<WorkspaceInfo | null>
   current: () => Promise<WorkspaceInfo | null>
   restoreLast: () => Promise<WorkspaceInfo | null>
+  trustStatus: () => Promise<WorkspaceTrustInfo>
+  setTrust: (decision: WorkspaceTrustDecision) => Promise<WorkspaceTrustInfo>
+  initializeCompiledTemplates: () => Promise<WorkspaceTemplateResult>
   readDirectory: (directoryPath?: string) => Promise<FileEntry[]>
   readFile: (filePath: string) => Promise<FileContents>
   writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
@@ -666,6 +688,10 @@ const electronAPI: ElectronAPI = {
     open: () => ipcRenderer.invoke('workspace:open'),
     current: () => ipcRenderer.invoke('workspace:current'),
     restoreLast: () => ipcRenderer.invoke('workspace:restore-last'),
+    trustStatus: () => ipcRenderer.invoke('workspace:trust-status'),
+    setTrust: (decision) => ipcRenderer.invoke('workspace:set-trust', decision),
+    initializeCompiledTemplates: () =>
+      ipcRenderer.invoke('workspace:initialize-compiled-templates'),
     readDirectory: (directoryPath) =>
       ipcRenderer.invoke('workspace:read-directory', directoryPath),
     readFile: (filePath) => ipcRenderer.invoke('workspace:read-file', filePath),

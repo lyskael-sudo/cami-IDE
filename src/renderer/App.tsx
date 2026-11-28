@@ -1,4 +1,4 @@
-import { AlertTriangle, X } from 'lucide-react'
+import { AlertTriangle, LoaderCircle, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { useEditorStore } from './store/editorStore'
 import { useDebugStore, installDebugEventBridge } from './store/debugStore'
@@ -105,6 +105,12 @@ function toggleDebugBreakpointAtCursor(): void {
 
 export function App(): React.JSX.Element {
   const workspacePath = useEditorStore((state) => state.workspace?.path ?? null)
+  const workspaceTrust = useEditorStore((state) => state.workspaceTrust)
+  const workspaceTrustLoading = useEditorStore((state) => state.workspaceTrustLoading)
+  const workspaceTrustSaving = useEditorStore((state) => state.workspaceTrustSaving)
+  const workspaceTrustError = useEditorStore((state) => state.workspaceTrustError)
+  const loadWorkspaceTrust = useEditorStore((state) => state.loadWorkspaceTrust)
+  const setWorkspaceTrust = useEditorStore((state) => state.setWorkspaceTrust)
   const initialized = useEditorStore((state) => state.initialized)
   const openPathsSignature = useEditorStore((state) =>
     state.openFiles.map((file) => file.path).join('\0')
@@ -125,6 +131,9 @@ export function App(): React.JSX.Element {
     (state) => state.openFiles.reduce((count, file) => count + (file.isDirty ? 1 : 0), 0)
   )
   const [hasOpenedPanel, setHasOpenedPanel] = useState(false)
+  const currentWorkspaceTrust =
+    workspaceTrust?.workspacePath === workspacePath ? workspaceTrust : null
+  const currentTrustDecision = currentWorkspaceTrust?.decision ?? null
 
   useEffect(() => {
     if (panelOpen) {
@@ -149,7 +158,10 @@ export function App(): React.JSX.Element {
     useLanguageStore.getState().clearWorkspace()
     useTaskStore.getState().reset()
     useDebugStore.getState().reset()
-  }, [workspacePath])
+    if (workspacePath) {
+      void loadWorkspaceTrust(workspacePath)
+    }
+  }, [loadWorkspaceTrust, workspacePath])
 
   useEffect(() => {
     const unsubscribe = window.electronAPI.menu.onCommand((command) => {
@@ -390,6 +402,25 @@ export function App(): React.JSX.Element {
           }}
         />
         <main className="main-area">
+          {currentTrustDecision === 'restricted' ? (
+            <div className="workspace-trust-banner" role="status">
+              <ShieldAlert size={15} strokeWidth={1.9} />
+              <span>
+                Mode restreint : fichiers en lecture seule, sans tâches, LSP, débogueur,
+                terminal ni Gole.
+              </span>
+              <button
+                type="button"
+                className="trust-banner-action"
+                disabled={workspaceTrustSaving}
+                onClick={() => {
+                  void setWorkspaceTrust('trusted')
+                }}
+              >
+                {workspaceTrustSaving ? 'Enregistrement…' : 'Faire confiance'}
+              </button>
+            </div>
+          ) : null}
           {openPathsSignature || splitOpen ? (
             <Suspense fallback={<div className="editor-area" aria-busy="true" />}>
               <Editor />
@@ -454,10 +485,92 @@ export function App(): React.JSX.Element {
           <GitDiffView />
         </Suspense>
       ) : null}
-      {workspacePath && openPathsSignature ? (
+      {workspacePath && openPathsSignature && currentTrustDecision === 'trusted' ? (
         <Suspense fallback={null}>
           <WorkspaceLanguageServices key={workspacePath} />
         </Suspense>
+      ) : null}
+
+      {workspacePath && currentTrustDecision !== 'trusted' &&
+      currentTrustDecision !== 'restricted' ? (
+        <div className="workspace-trust-overlay">
+          <section
+            className="workspace-trust-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="workspace-trust-title"
+            aria-describedby="workspace-trust-description"
+          >
+            <div className="workspace-trust-icon" aria-hidden="true">
+              {workspaceTrustLoading ? (
+                <LoaderCircle size={23} className="spin" />
+              ) : (
+                <ShieldAlert size={23} strokeWidth={1.7} />
+              )}
+            </div>
+            <p className="workspace-trust-kicker">SÉCURITÉ DU WORKSPACE</p>
+            <h2 id="workspace-trust-title">
+              {workspaceTrustLoading
+                ? 'Vérification de la confiance…'
+                : 'Faites-vous confiance à ce workspace ?'}
+            </h2>
+            <p id="workspace-trust-description">
+              {workspaceTrustLoading
+                ? 'Cami vérifie la décision enregistrée pour ce dossier.'
+                : currentWorkspaceTrust
+                  ? `Les tâches, serveurs de langage, configurations de débogage et outils Gole de « ${workspacePath} » peuvent exécuter du code ou modifier des fichiers.`
+                  : 'Impossible de vérifier la décision enregistrée. Réessayez avant de choisir un mode.'}
+            </p>
+            {workspaceTrustError ? (
+              <p className="workspace-trust-error" role="alert">
+                {workspaceTrustError}
+              </p>
+            ) : null}
+            {workspaceTrustLoading ? (
+              <div className="workspace-trust-loading" role="status">
+                <LoaderCircle size={14} className="spin" />
+                Chargement…
+              </div>
+            ) : currentWorkspaceTrust ? (
+              <div className="workspace-trust-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={workspaceTrustSaving}
+                  onClick={() => {
+                    void setWorkspaceTrust('restricted')
+                  }}
+                >
+                  Continuer en mode restreint
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={workspaceTrustSaving}
+                  onClick={() => {
+                    void setWorkspaceTrust('trusted')
+                  }}
+                >
+                  <ShieldCheck size={15} strokeWidth={1.9} />
+                  {workspaceTrustSaving ? 'Enregistrement…' : 'Faire confiance au workspace'}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={workspaceTrustLoading}
+                onClick={() => {
+                  if (workspacePath) {
+                    void loadWorkspaceTrust(workspacePath)
+                  }
+                }}
+              >
+                Réessayer
+              </button>
+            )}
+          </section>
+        </div>
       ) : null}
 
       {error ? (

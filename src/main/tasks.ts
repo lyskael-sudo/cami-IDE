@@ -180,7 +180,18 @@ async function readJsonFile(filePath: string): Promise<unknown> {
   if (!stats.isFile() || stats.size > MAX_CONFIG_BYTES) {
     throw new Error('Fichier de configuration trop volumineux.')
   }
-  return parseJsonc<unknown>(await fs.readFile(filePath, 'utf8'))
+  const contents = await fs.readFile(filePath, 'utf8')
+  try {
+    return parseJsonc<unknown>(contents)
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error(
+        `JSON invalide dans « ${path.basename(filePath)} » : ${error.message}`,
+        { cause: error }
+      )
+    }
+    throw error
+  }
 }
 
 async function exists(filePath: string): Promise<boolean> {
@@ -350,29 +361,54 @@ async function readConfiguredTasks(
   }
 
   const parsed = await readJsonFile(configPath)
-  const tasks = (parsed as TaskFile | null)?.tasks
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`La configuration ${path.relative(root, configPath)} doit être un objet JSON.`)
+  }
+  const tasks = (parsed as TaskFile).tasks
   if (!Array.isArray(tasks)) {
-    throw new Error(`La configuration ${path.relative(root, configPath)} ne contient aucune tâche valide.`)
+    throw new Error(
+      `La configuration ${path.relative(root, configPath)} doit contenir un tableau « tasks ».`
+    )
   }
 
   const result: InternalTask[] = []
   for (let index = 0; index < tasks.length && index < 300; index += 1) {
     const entry = tasks[index] as TaskFileEntry
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      continue
+      throw new Error(
+        `La tâche ${index + 1} dans ${path.relative(root, configPath)} doit être un objet.`
+      )
     }
 
     const rawCommand = safeString(entry.command, 4_096)
     if (!rawCommand || rawCommand.includes('\0')) {
-      continue
+      throw new Error(
+        `La tâche ${index + 1} dans ${path.relative(root, configPath)} doit définir « command ».`
+      )
+    }
+    const label = safeString(entry.label, 200) ?? `Tâche ${index + 1}`
+    const type =
+      typeof entry.type === 'string' ? entry.type.toLocaleLowerCase() : 'process'
+    if (type !== 'process' && type !== 'shell') {
+      throw new Error(
+        `La tâche « ${label} » utilise un type invalide. Utilisez « process » ou « shell ».`
+      )
     }
     const command = expandTaskString(rawCommand, root, activeFile)
-    if (!command) {
-      continue
+    if (!command || command.includes('\0')) {
+      throw new Error(`La tâche « ${label} » contient une commande invalide.`)
+    }
+    if (type !== 'shell') {
+      const executable = command.includes('/') || command.includes('\\')
+        ? path.resolve(root, command)
+        : command
+      if (!(await findExecutable(executable))) {
+        throw new Error(
+          `La tâche « ${label} » référence « ${command} », introuvable dans PATH. Installez cet exécutable ou corrigez la commande dans ${path.relative(root, configPath)}.`
+        )
+      }
     }
 
-    const label =
-      safeString(entry.label, 200) ?? `Tâche ${index + 1}`
     const rawArgs = Array.isArray(entry.args) ? entry.args : []
     const args = rawArgs
       .filter((arg): arg is string => typeof arg === 'string' && arg.length <= 8_192 && !arg.includes('\0'))
@@ -390,7 +426,6 @@ async function readConfiguredTasks(
     }
 
     const environment = expandTaskRecord(readStringRecord(entry.env), root, activeFile)
-    const type = typeof entry.type === 'string' ? entry.type.toLocaleLowerCase() : 'process'
     const invocation =
       type === 'shell' ? shellInvocation(command, args) : { command, args }
 

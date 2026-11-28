@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { resolveExternalFileChange } from './fileChangeConflict'
 import type {
   CloseDialogAction,
   FileContents,
@@ -8,7 +9,9 @@ import type {
   GitRepositoryState,
   GitStatus,
   PanelView,
-  WorkspaceInfo
+  WorkspaceInfo,
+  WorkspaceTrustDecision,
+  WorkspaceTrustInfo
 } from '../../preload'
 
 export type SidebarView =
@@ -103,6 +106,10 @@ interface PersistedEditorSession {
 
 interface EditorState {
   workspace: WorkspaceInfo | null
+  workspaceTrust: WorkspaceTrustInfo | null
+  workspaceTrustLoading: boolean
+  workspaceTrustSaving: boolean
+  workspaceTrustError: string | null
   tree: FileTreeNode[]
   treeLoading: boolean
   initialized: boolean
@@ -137,6 +144,8 @@ interface EditorState {
   searchFocusNonce: number
   initialize: () => Promise<void>
   openWorkspace: () => Promise<void>
+  loadWorkspaceTrust: (workspacePath: string) => Promise<void>
+  setWorkspaceTrust: (decision: WorkspaceTrustDecision) => Promise<void>
   refreshWorkspace: () => Promise<void>
   refreshAfterWorkspaceChange: () => Promise<void>
   toggleDirectory: (directoryPath: string) => Promise<void>
@@ -564,6 +573,10 @@ export const useEditorStore = create<EditorState>()(
   persist(
     (set, get) => ({
       workspace: null,
+      workspaceTrust: null,
+      workspaceTrustLoading: false,
+      workspaceTrustSaving: false,
+      workspaceTrustError: null,
       tree: [],
       treeLoading: false,
       initialized: false,
@@ -624,6 +637,10 @@ export const useEditorStore = create<EditorState>()(
 
             set({
               workspace,
+              workspaceTrust: null,
+              workspaceTrustLoading: false,
+              workspaceTrustSaving: false,
+              workspaceTrustError: null,
               treeLoading: true
             })
 
@@ -746,6 +763,10 @@ export const useEditorStore = create<EditorState>()(
 
           set({
             workspace,
+            workspaceTrust: null,
+            workspaceTrustLoading: false,
+            workspaceTrustSaving: false,
+            workspaceTrustError: null,
             tree: [],
             treeLoading: true,
             openFiles: [],
@@ -784,6 +805,68 @@ export const useEditorStore = create<EditorState>()(
             set({
               error: getErrorMessage(error),
               treeLoading: false
+            })
+          }
+        }
+      },
+
+      loadWorkspaceTrust: async (workspacePath) => {
+        set({
+          workspaceTrust: null,
+          workspaceTrustLoading: true,
+          workspaceTrustError: null,
+          error: null
+        })
+
+        try {
+          const trust = await window.electronAPI.workspace.trustStatus()
+          if (get().workspace?.path !== workspacePath) {
+            return
+          }
+          if (trust.workspacePath !== workspacePath) {
+            throw new Error('Le workspace actif a changé pendant la vérification de confiance.')
+          }
+          set({
+            workspaceTrust: trust,
+            workspaceTrustLoading: false,
+            workspaceTrustError: null
+          })
+        } catch (error) {
+          if (get().workspace?.path === workspacePath) {
+            set({
+              workspaceTrustLoading: false,
+              workspaceTrustError: getErrorMessage(error)
+            })
+          }
+        }
+      },
+
+      setWorkspaceTrust: async (decision) => {
+        const workspacePath = get().workspace?.path
+        if (!workspacePath) {
+          return
+        }
+
+        set({ workspaceTrustSaving: true, workspaceTrustError: null, error: null })
+        try {
+          const trust = await window.electronAPI.workspace.setTrust(decision)
+          if (get().workspace?.path !== workspacePath) {
+            return
+          }
+          if (trust.workspacePath !== workspacePath || trust.decision !== decision) {
+            throw new Error('La décision de confiance retournée ne correspond pas au workspace actif.')
+          }
+          set({
+            workspaceTrust: trust,
+            workspaceTrustSaving: false,
+            workspaceTrustError: null
+          })
+        } catch (error) {
+          if (get().workspace?.path === workspacePath) {
+            set({
+              workspaceTrustSaving: false,
+              workspaceTrustError: getErrorMessage(error),
+              error: getErrorMessage(error)
             })
           }
         }
@@ -879,21 +962,15 @@ export const useEditorStore = create<EditorState>()(
             continue
           }
 
-          if (currentFile.isDirty) {
-            if (
-              contents.content !== currentFile.savedContent &&
-              contents.content !== currentFile.content
-            ) {
+          const changeResolution = resolveExternalFileChange(currentFile, contents.content)
+          if (changeResolution.action === 'preserve') {
+            if (changeResolution.conflict) {
               get().appendOutput(
                 'warning',
                 `${fileNameOf(refreshed.path)} a changé sur le disque avec des modifications locales non enregistrées. Le buffer Cami a été conservé ; comparez les versions avant d’enregistrer.`
               )
-              continue
             }
-
-            if (contents.content !== currentFile.content) {
-              continue
-            }
+            continue
           }
 
           set((state) => {
@@ -1211,6 +1288,13 @@ export const useEditorStore = create<EditorState>()(
 
       updateFileContent: (filePath, content) => {
         set((state) => {
+          if (
+            state.workspaceTrust?.workspacePath !== state.workspace?.path ||
+            state.workspaceTrust?.decision !== 'trusted'
+          ) {
+            return state
+          }
+
           const index = state.openFiles.findIndex((file) => file.path === filePath)
           if (index === -1) {
             return state

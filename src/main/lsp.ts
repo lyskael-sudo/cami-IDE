@@ -217,6 +217,11 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+function errorCode(error: unknown): string | null {
+  const record = asRecord(error)
+  return typeof record?.code === 'string' ? record.code : null
+}
+
 function readStringRecord(value: unknown): Record<string, string> {
   const record = asRecord(value)
   if (!record) {
@@ -1039,6 +1044,17 @@ export class LspManager {
     this.send('lsp:status', { servers: [] } satisfies LspStatusEvent)
   }
 
+  reloadWorkspaceConfiguration(): void {
+    if (!this.root) {
+      return
+    }
+    this.stopAll()
+    this.definitionsCache = null
+    this.statuses.clear()
+    this.failureTimes.clear()
+    this.send('lsp:status', { servers: [] } satisfies LspStatusEvent)
+  }
+
   async dispose(): Promise<void> {
     this.stopAll()
     this.root = null
@@ -1101,15 +1117,30 @@ export class LspManager {
     const configPath = path.join(root, CONFIG_FILE)
 
     try {
-      const stats = await fs.stat(configPath)
-      if (stats.isFile() && stats.size <= 1_048_576) {
-        const parsed = parseJsonc<ServerConfigFile>(await fs.readFile(configPath, 'utf8'))
-        const servers = parsed.servers
+      let configStats: Awaited<ReturnType<typeof fs.stat>> | null = null
+      try {
+        configStats = await fs.stat(configPath)
+      } catch (error) {
+        if (errorCode(error) !== 'ENOENT') {
+          throw error
+        }
+      }
+
+      if (configStats) {
+        if (!configStats.isFile() || configStats.size > 1_048_576) {
+          throw new Error('Le fichier doit être un fichier JSON de moins de 1 Mo.')
+        }
+        const parsed = parseJsonc<unknown>(await fs.readFile(configPath, 'utf8'))
+        const config = asRecord(parsed) as ServerConfigFile | null
+        const servers = config?.servers
         if (!Array.isArray(servers)) {
           throw new Error('La clé « servers » doit contenir un tableau.')
         }
+        if (servers.length > 100) {
+          throw new Error('La configuration ne peut pas contenir plus de 100 serveurs.')
+        }
 
-        for (const rawEntry of servers.slice(0, 100)) {
+        for (const [index, rawEntry] of servers.entries()) {
           const entry = asRecord(rawEntry) as ServerConfigEntry | null
           const id = normalizeServerId(entry?.id)
           const label =
@@ -1127,7 +1158,9 @@ export class LspManager {
               ? entry.command
               : null
           if (!id || !label || languages.length === 0 || !command) {
-            continue
+            throw new Error(
+              `Le serveur ${index + 1} doit définir un « id » valide, des « languages » non vides et une « command » non vide.`
+            )
           }
 
           const existingIndex = definitions.findIndex((definition) => definition.id === id)
@@ -1152,8 +1185,13 @@ export class LspManager {
     } catch (error) {
       configError =
         error instanceof Error
-          ? `Configuration des serveurs de langage invalide : ${error.message}`
+          ? `Configuration des serveurs de langage invalide (${path.relative(root, configPath)}) : ${error.message}`
           : 'Configuration des serveurs de langage invalide.'
+      this.send('lsp:log', {
+        serverId: 'configuration',
+        level: 'error',
+        message: configError
+      } satisfies LspLogEvent)
     }
 
     this.definitionsCache = { root, definitions, configError }
@@ -1294,11 +1332,10 @@ export class LspManager {
 
     const command = await this.resolveCommand(definition)
     if (!command) {
+      const requestedCommand = definition.candidates[0]?.command ?? definition.label
       const message = configError
         ? configError
-        : `Serveur ${definition.label} introuvable. Installez « ${
-            definition.candidates[0]?.command ?? definition.label
-          } » pour activer les fonctions de langage.`
+        : `Serveur ${definition.label} indisponible : « ${requestedCommand} » est introuvable ou non exécutable. Vérifiez le chemin ou ajoutez le binaire au PATH.`
       const status: LspServerStatus = {
         id: definition.id,
         label: definition.label,
