@@ -32,6 +32,7 @@ export type MenuCommand =
   | 'debug-step-out'
   | 'debug-toggle-breakpoint'
   | 'format-document'
+  | 'show-settings'
 
 export type CloseDialogAction = 'save' | 'discard' | 'cancel'
 

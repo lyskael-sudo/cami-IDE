@@ -1,0 +1,277 @@
+/* Design system refinements — Zed / Linear / Raycast inspired.
+   Cohesive override layer: soft radii, micro-transitions, hairline borders. */
+
+.primary-button,
+.secondary-button,
+.icon-button,
+.panel-tab,
+.tabbar-action,
+.trust-banner-action,
+.terminal-restart-button,
+.gole-settings-apply {
+  transition: var(--transition);
+}
+
+.primary-button,
+.secondary-button,
+.icon-button,
+.panel-tab {
+  border-radius: var(--radius-sm);
+}
+
+.icon-button:hover:not(:disabled),
+.panel-tab:hover {
+  background: var(--bg-hover);
+}
+
+.editor-tab {
+  border-right: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.editor-tab:hover {
+  background: var(--bg-hover);
+}
+
+.editor-tab.is-active {
+  background: var(--bg-editor);
+}
+
+.editor-tab .tab-close {
+  border-radius: var(--radius-sm);
+  transition: opacity 0.15s var(--ease), background-color 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+
+.editor-tab.is-dirty:not(:hover):not(:focus-within) .tab-close {
+  display: none;
+}
+
+.editor-tab.is-dirty:not(:hover):not(:focus-within) .tab-dirty-indicator {
+  opacity: 1;
+}
+
+.editor-tab:hover .tab-dirty-indicator {
+  opacity: 0;
+}
+
+.tree-row {
+  border-radius: var(--radius-sm);
+  transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
+}
+
+.tree-children {
+  position: relative;
+}
+
+.tree-children::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 10px;
+  width: 1px;
+  background: var(--border-soft);
+  content: "";
+  pointer-events: none;
+}
+
+.terminal-tab {
+  border-radius: var(--radius-sm);
+  transition: var(--transition);
+}
+
+.terminal-tab:hover {
+  background: var(--bg-hover);
+}
+
+.terminal-context-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  animation: menu-in 0.12s var(--ease);
+}
+
+.context-menu-item,
+.tree-context-menu .context-menu-item {
+  border-radius: var(--radius-sm);
+  transition: background-color 0.12s var(--ease);
+}
+
+.context-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tree-context-menu {
+  border-radius: var(--radius-md);
+  border-color: var(--border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  animation: menu-in 0.12s var(--ease);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.terminal-container {
+  padding: 6px 8px;
+}
+
+.editor-welcome {
+  gap: 16px;
+}
+
+.welcome-workspace {
+  border-radius: var(--radius-md);
+  border-color: var(--border);
+  background: var(--bg-elevated);
+}
+
+.welcome-shortcut {
+  border-radius: var(--radius-sm);
+  transition: var(--transition);
+}
+
+.welcome-shortcut:hover {
+  background: var(--bg-hover);
+}
+
+.welcome-open-button {
+  border-radius: var(--radius-md);
+}
+
+.gole-chat-entry.is-user {
+  border-radius: var(--radius-md) var(--radius-md) 4px var(--radius-md);
+  background: var(--accent-surface);
+}
+
+.gole-chat-entry.is-assistant {
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 4px;
+  background: var(--bg-elevated);
+}
+
+.sidebar {
+  border-right: 1px solid var(--border);
+}
+
+.gole-chat-header {
+  background: var(--bg-elevated);
+}
+
+/* Editor welcome — quick actions */
+
+.welcome-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.welcome-heading h1 {
+  margin: 0;
+}
+
+.welcome-quick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, 100%);
+  margin-top: 4px;
+}
+
+.welcome-quick-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  transition: var(--transition);
+}
+
+.welcome-quick-action:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.welcome-quick-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.welcome-quick-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.welcome-quick-action-label {
+  flex: 1;
+}
+
+.welcome-quick-action-shortcut {
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-family: var(--mono-font);
+  font-size: 10.5px;
+}
+
+/* Gole settings: inputs (OpenAI-compatible) take a full row */
+
+.gole-chat-settings label:has(input) {
+  grid-column: 1 / -1;
+}
+
+/* Overlay surfaces: cards, modals, palettes */
+
+.command-palette,
+.file-dialog,
+.workspace-trust-dialog,
+.git-diff-dialog {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.file-dialog-input {
+  border-radius: var(--radius-sm);
+  transition: var(--transition);
+}
+
+.command-palette-input,
+.command-palette-item,
+.file-dialog .secondary-button,
+.file-dialog .primary-button {
+  border-radius: var(--radius-sm);
+}
+
+.command-palette-item {
+  transition: background-color 0.12s var(--ease);
+}

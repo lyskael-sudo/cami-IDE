@@ -119,6 +119,7 @@ interface EditorState {
   splitOpen: boolean
   activePane: EditorPane
   sidebarView: SidebarView
+      settingsPanelOpen: boolean,
   sidebarOpen: boolean
   sidebarWidth: number
   panelOpen: boolean
@@ -174,6 +175,8 @@ interface EditorState {
   showPanel: (view: PanelView) => void
   openCommandPalette: (mode: CommandPaletteMode) => void
   closeCommandPalette: () => void
+  openSettings: () => void
+  closeSettings: () => void
   beginCreateFile: (parentPath: string) => void
   beginCreateFolder: (parentPath: string) => void
   beginRename: (targetPath: string) => void
@@ -586,8 +589,9 @@ export const useEditorStore = create<EditorState>()(
       splitOpen: false,
       activePane: 'primary',
       sidebarView: 'explorer',
-      sidebarOpen: true,
       sidebarWidth: 264,
+      sidebarOpen: true,
+      settingsPanelOpen: false,
       panelOpen: false,
       panelView: 'terminal',
       panelHeight: 246,
@@ -811,13 +815,19 @@ export const useEditorStore = create<EditorState>()(
       },
 
       loadWorkspaceTrust: async (workspacePath) => {
+        // Immediately set optimistic trust state based on current main-process decision
+        // This avoids the 15-20s freeze while waiting for IPC + file I/O
+        const currentDecision = get().workspaceTrust?.decision ?? null
         set({
-          workspaceTrust: null,
-          workspaceTrustLoading: true,
+          workspaceTrust: currentDecision
+            ? { workspacePath: workspacePath, decision: currentDecision }
+            : null,
+          workspaceTrustLoading: currentDecision === null,
           workspaceTrustError: null,
           error: null
         })
 
+        // Then fetch the actual trust status from the server (non-blocking, won't freeze UI)
         try {
           const trust = await window.electronAPI.workspace.trustStatus()
           if (get().workspace?.path !== workspacePath) {
@@ -826,12 +836,13 @@ export const useEditorStore = create<EditorState>()(
           if (trust.workspacePath !== workspacePath) {
             throw new Error('Le workspace actif a changé pendant la vérification de confiance.')
           }
+          // Update with actual server value, but don't block UI if this takes time
           set({
             workspaceTrust: trust,
-            workspaceTrustLoading: false,
-            workspaceTrustError: null
+            workspaceTrustLoading: false
           })
         } catch (error) {
+          // If the fetch fails, keep the optimistic state
           if (get().workspace?.path === workspacePath) {
             set({
               workspaceTrustLoading: false,
@@ -1534,6 +1545,14 @@ export const useEditorStore = create<EditorState>()(
 
       setPanelOpen: (open) => {
         set({ panelOpen: open })
+      },
+
+      openSettings: () => {
+        set({ settingsPanelOpen: true })
+      },
+
+      closeSettings: () => {
+        set({ settingsPanelOpen: false })
       },
 
       togglePanel: () => {

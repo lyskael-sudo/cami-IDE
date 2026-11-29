@@ -1,8 +1,14 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal as XTermTerminal } from '@xterm/xterm'
-import { Bot, Plus, RotateCw, Terminal as TerminalIcon, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Bot, ClipboardPaste, Copy, Eraser, Plus, RotateCw, Terminal as TerminalIcon, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { getErrorMessage, useEditorStore } from '../store/editorStore'
+
+interface TerminalContextMenuState {
+  x: number
+  y: number
+  hasSelection: boolean
+}
 
 type TerminalStatus = 'starting' | 'running' | 'exited' | 'error'
 
@@ -65,10 +71,57 @@ function TerminalSessionView({
   const terminalRef = useRef<XTermTerminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const activeRef = useRef(active)
+  const [contextMenu, setContextMenu] = useState<TerminalContextMenuState | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     activeRef.current = active
   }, [active])
+
+  useEffect(() => {
+    if (!contextMenu) {
+      return
+    }
+
+    const closeMenu = (event: globalThis.MouseEvent): void => {
+      if (menuRef.current?.contains(event.target as Node)) {
+        return
+      }
+      setContextMenu(null)
+    }
+
+    const closeOnEscape = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setContextMenu(null)
+      }
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    })
+
+    window.addEventListener('pointerdown', closeMenu, true)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('pointerdown', closeMenu, true)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [contextMenu])
+
+  useEffect(() => {
+    const menu = menuRef.current
+    if (!contextMenu || !menu) {
+      return
+    }
+
+    const bounds = menu.getBoundingClientRect()
+    const x = Math.max(8, Math.min(contextMenu.x, window.innerWidth - bounds.width - 8))
+    const y = Math.max(8, Math.min(contextMenu.y, window.innerHeight - bounds.height - 8))
+    if (x !== contextMenu.x || y !== contextMenu.y) {
+      setContextMenu((current) => (current ? { ...current, x, y } : current))
+    }
+  }, [contextMenu])
 
   useEffect(() => {
     const container = containerRef.current
@@ -121,6 +174,60 @@ function TerminalSessionView({
     term.open(container)
     terminalRef.current = term
     fitAddonRef.current = fitAddon
+
+    term.attachCustomKeyEventHandler((event: KeyboardEvent): boolean => {
+      if (event.type !== 'keydown') {
+        return true
+      }
+
+      const isMac = navigator.platform.toLowerCase().includes('mac')
+      const primaryModifier = isMac ? event.metaKey : event.ctrlKey
+
+      if (!primaryModifier || event.altKey) {
+        return true
+      }
+
+      if (event.shiftKey && event.code === 'KeyC') {
+        event.preventDefault()
+        if (term.hasSelection()) {
+          const selection = term.getSelection()
+          if (selection) {
+            void navigator.clipboard.writeText(selection).catch(() => {
+              // Clipboard access can be denied; keep the terminal usable.
+            })
+          }
+        }
+        return false
+      }
+
+      if (event.shiftKey && event.code === 'KeyV') {
+        event.preventDefault()
+        void navigator.clipboard.readText().then(
+          (text) => {
+            if (!disposed && text) {
+              term.paste(text)
+            }
+          },
+          () => {
+            // Reading the clipboard can be rejected; ignore silently.
+          }
+        )
+        return false
+      }
+
+      if (!event.shiftKey && event.code === 'KeyC' && term.hasSelection()) {
+        event.preventDefault()
+        const selection = term.getSelection()
+        if (selection) {
+          void navigator.clipboard.writeText(selection).catch(() => {
+            // Clipboard access can be denied; keep the terminal usable.
+          })
+        }
+        return false
+      }
+
+      return true
+    })
 
     const fit = (): void => {
       if (disposed) {
@@ -308,9 +415,102 @@ function TerminalSessionView({
     }
   }, [active])
 
+  const handleContextMenu = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    const term = terminalRef.current
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      hasSelection: term ? term.hasSelection() : false
+    })
+  }
+
+  const copySelection = (): void => {
+    const term = terminalRef.current
+    if (term) {
+      const selection = term.getSelection()
+      if (selection) {
+        void navigator.clipboard.writeText(selection).catch(() => {
+          // Clipboard can be unavailable.
+        })
+      }
+      term.focus()
+    }
+    setContextMenu(null)
+  }
+
+  const pasteClipboard = (): void => {
+    const term = terminalRef.current
+    if (term) {
+      void navigator.clipboard.readText().then(
+        (text) => {
+          if (text) {
+            term.paste(text)
+          }
+        },
+        () => {
+          // Ignore rejected clipboard reads.
+        }
+      )
+      term.focus()
+    }
+    setContextMenu(null)
+  }
+
+  const clearTerminal = (): void => {
+    terminalRef.current?.clear()
+    terminalRef.current?.focus()
+    setContextMenu(null)
+  }
+
   return (
     <div className={`terminal-session${active ? ' is-active' : ''}`}>
-      <div ref={containerRef} className="terminal-container" />
+      <div
+        ref={containerRef}
+        className="terminal-container"
+        onContextMenu={handleContextMenu}
+      />
+      {contextMenu ? (
+        <div
+          ref={menuRef}
+          className="terminal-context-menu"
+          role="menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onContextMenu={(event) => {
+            event.preventDefault()
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="context-menu-item"
+            disabled={!contextMenu.hasSelection}
+            onClick={copySelection}
+          >
+            <Copy size={14} strokeWidth={1.8} />
+            Copier
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="context-menu-item"
+            onClick={pasteClipboard}
+          >
+            <ClipboardPaste size={14} strokeWidth={1.8} />
+            Coller
+          </button>
+          <div className="context-menu-separator" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="context-menu-item"
+            onClick={clearTerminal}
+          >
+            <Eraser size={14} strokeWidth={1.8} />
+            Effacer le terminal
+          </button>
+        </div>
+      ) : null}
       {session.status === 'error' || session.status === 'exited' ? (
         <div className="terminal-session-message" aria-live="polite">
           <span>{session.exitMessage ?? 'Session terminée.'}</span>

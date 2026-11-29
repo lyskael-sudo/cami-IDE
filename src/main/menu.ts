@@ -13,6 +13,7 @@ interface ShortcutDefinition {
 
 const shortcutDefinitions: ShortcutDefinition[] = [
   { code: 'KeyP', command: 'quick-open' },
+  { code: 'KeyU', command: 'show-settings' },
   { code: 'KeyO', command: 'open-workspace' },
   { code: 'KeyN', command: 'new-file' },
   { code: 'KeyN', command: 'new-folder', shift: true },

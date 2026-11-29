@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  Copy,
   FilePlus2,
   Folder,
   FolderOpen,
@@ -39,6 +40,18 @@ interface ContextMenuState {
 function parentDirectoryOf(filePath: string): string {
   const separatorIndex = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
   return separatorIndex > 0 ? filePath.slice(0, separatorIndex) : filePath
+}
+
+function relativePathInWorkspace(filePath: string, workspacePath: string): string {
+  const normalized = filePath.split('\\').join('/')
+  const normalizedRoot = workspacePath.split('\\').join('/').replace(/\/+$/, '')
+  if (normalized === normalizedRoot) {
+    return ''
+  }
+  if (normalized.startsWith(`${normalizedRoot}/`)) {
+    return normalized.slice(normalizedRoot.length + 1)
+  }
+  return normalized
 }
 
 function TreeNode({
@@ -383,6 +396,42 @@ export function FileTree(): React.JSX.Element {
               >
                 <Pencil size={14} strokeWidth={1.8} />
                 Renommer
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="context-menu-item"
+                onClick={() => {
+                  const node = contextMenu.node
+                  if (!node) return
+                  runAction(() => {
+                    const value = relativePathInWorkspace(node.path, workspace.path)
+                    void navigator.clipboard.writeText(value).catch(() => {
+                      useEditorStore.setState({ error: 'Impossible de copier le chemin.' })
+                    })
+                  })
+                }}
+              >
+                <Copy size={14} strokeWidth={1.8} />
+                Copier le chemin relatif
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="context-menu-item"
+                onClick={() => {
+                  const node = contextMenu.node
+                  if (!node) return
+                  runAction(() => {
+                    const value = relativePathInWorkspace(node.path, workspace.path)
+                    void navigator.clipboard.writeText(value).catch(() => {
+                      useEditorStore.setState({ error: 'Impossible de copier le chemin.' })
+                    })
+                  })
+                }}
+              >
+                <Copy size={14} strokeWidth={1.8} />
+                Copier le chemin relatif
               </button>
               <button
                 type="button"

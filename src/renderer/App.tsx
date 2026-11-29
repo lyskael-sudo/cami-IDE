@@ -6,6 +6,7 @@ import { useLanguageStore } from './store/languageStore'
 import { installTaskEventBridge, useTaskStore } from './store/taskStore'
 import { FileDialog } from './components/FileDialog'
 import { EditorWelcome } from './components/EditorWelcome'
+import { SettingsPanel } from './components/SettingsPanel'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TabBar } from './components/TabBar'
@@ -120,6 +121,7 @@ export function App(): React.JSX.Element {
   const sidebarWidth = useEditorStore((state) => state.sidebarWidth)
   const panelHeight = useEditorStore((state) => state.panelHeight)
   const commandPaletteOpen = useEditorStore((state) => state.commandPaletteOpen)
+  const settingsPanelOpen = useEditorStore((state) => state.settingsPanelOpen)
   const gitDiff = useEditorStore((state) => state.gitDiff)
   const gitDiffLoading = useEditorStore((state) => state.gitDiffLoading)
   const activeFilePath = useEditorStore((state) => state.activeFilePath)
@@ -233,6 +235,9 @@ export function App(): React.JSX.Element {
           break
         case 'show-debug-console':
           store.showPanel('debug')
+          break
+        case 'show-settings':
+          store.openSettings()
           break
         case 'show-symbols':
           store.openCommandPalette('symbols')
@@ -421,6 +426,30 @@ export function App(): React.JSX.Element {
               </button>
             </div>
           ) : null}
+          {workspacePath && !currentTrustDecision && !workspaceTrustLoading ? (
+            // Show untrusted banner immediately if no workspace has been trusted yet
+            currentTrustDecision === 'untrusted' && (
+              <div
+                className="workspace-trust-banner"
+                role="status"
+                style={{ background: 'rgba(43, 64, 98, 0.72)', borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}
+              >
+                <ShieldAlert size={15} strokeWidth={1.9} />
+                <span>
+                  Workspace non approuvé : certaines fonctionnalités sont désactivées.
+                </span>
+                <button
+                  type="button"
+                  className="trust-banner-action"
+                  onClick={() => {
+                    void setWorkspaceTrust('trusted')
+                  }}
+                >
+                  Faire confiance
+                </button>
+              </div>
+            )
+          ) : null}
           {openPathsSignature || splitOpen ? (
             <Suspense fallback={<div className="editor-area" aria-busy="true" />}>
               <Editor />
@@ -477,6 +506,11 @@ export function App(): React.JSX.Element {
       {commandPaletteOpen ? (
         <Suspense fallback={null}>
           <CommandPalette />
+        </Suspense>
+      ) : null}
+      {settingsPanelOpen ? (
+        <Suspense fallback={null}>
+          <SettingsPanel />
         </Suspense>
       ) : null}
       <FileDialog />

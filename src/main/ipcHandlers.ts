@@ -1676,9 +1676,12 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
   registerHandler('workspace:trust-status', (event) => {
     assertTrustedSender(event)
     const root = requireWorkspace()
+    // Return the current decision immediately - it's already set in main process state
+    // If workspaceRoot is null (no workspace open), return 'untrusted'
+    const decision = workspaceRoot ? workspaceTrustDecision : 'untrusted'
     return {
       workspacePath: root,
-      decision: workspaceTrustDecision
+      decision
     } satisfies WorkspaceTrustInfo
   })
 
