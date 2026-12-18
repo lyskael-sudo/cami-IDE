@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { ConversationManager } = require('../src/prompt');
 
+// Vérifie : system prompt requires concise French and English code comments.
 test('system prompt requires concise French and English code comments', () => {
   const prompt = new ConversationManager().buildFirstMessage('Inspect this project', '', '');
 

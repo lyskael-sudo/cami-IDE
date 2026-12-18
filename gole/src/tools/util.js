@@ -9,6 +9,7 @@ const config = require('../config');
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next']);
 
 /** Truncate long strings so they don't blow up the context window */
+// Raccourcit une chaîne à la longueur autorisée.
 function truncate(str, max = config.MAX_OUTPUT_LENGTH) {
   if (!str) return '';
   const s = String(str);
@@ -22,11 +23,13 @@ function truncate(str, max = config.MAX_OUTPUT_LENGTH) {
 }
 
 /** Resolve a path relative to the working directory */
+// Résout une référence vers sa valeur effective.
 function resolve(filePath) {
   if (path.isAbsolute(filePath)) return filePath;
   return path.resolve(config.WORKING_DIR, filePath);
 }
 
+// Formate une taille octet lisible.
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
   const k = 1024;
@@ -36,6 +39,7 @@ function formatBytes(bytes) {
 }
 
 /** Path as the agent should pass it back to tools (relative to the working directory) */
+// Rend un chemin relatif au contexte courant.
 function rel(abs) {
   return path.relative(config.WORKING_DIR, abs) || '.';
 }
@@ -44,6 +48,7 @@ function rel(abs) {
  * Recursive directory listing in pure Node (no shell, works on Windows).
  * Returns absolute paths (directories end with path.sep), directories first per level, sorted; stops at `limit`.
  */
+// Parcourt récursivement les éléments ciblés.
 function walk(root, { hidden = false, maxDepth = Infinity, limit = 300, dirs = true } = {}) {
   const out = [];
   (function visit(dir, depth) {
@@ -66,6 +71,7 @@ function walk(root, { hidden = false, maxDepth = Infinity, limit = 300, dirs = t
 }
 
 /** Glob for a file name ("*.test.js", "test_?.py") → RegExp */
+// Transforme un motif glob en expression régulière.
 function globToRegExp(glob) {
   const body = String(glob).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
   return new RegExp(`^${body}$`, 'i');

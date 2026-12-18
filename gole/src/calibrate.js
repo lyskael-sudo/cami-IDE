@@ -12,6 +12,7 @@ console.log('\n🔬  DeepSeek Agent — Selector Calibration Tool\n');
 console.log('This tool opens DeepSeek, inspects the DOM, and prints out');
 console.log('the selectors that your browser.js should use.\n');
 
+// Effectue une calibration interactive du navigateur.
 async function calibrate() {
   const context = await chromium.launchPersistentContext(config.SESSION_DIR, {
     headless : false,
@@ -28,11 +29,13 @@ async function calibrate() {
   console.log('→ Inspecting DOM...\n');
 
   const report = await page.evaluate(() => {
+    // Indique si l’élément est actuellement visible.
     function isVisible(el) {
       const s = window.getComputedStyle(el);
       return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0' && el.offsetParent !== null;
     }
 
+    // Classe un élément calibré selon son comportement observé.
     function classify(el) {
       return {
         tag         : el.tagName.toLowerCase(),

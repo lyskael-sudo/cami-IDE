@@ -5,6 +5,7 @@
 
 namespace cami {
 
+  // Interprète une commande JSON et exécute l’action du navigateur.
 void handle_request(Browser* browser, JsonObject* object) {
   const char* id_value = get_string_member(object, "id");
   const char* method = get_string_member(object, "method");
@@ -137,6 +138,7 @@ void handle_request(Browser* browser, JsonObject* object) {
 }
 
 
+  // Lit et valide les commandes reçues sur l’entrée standard.
 gboolean on_stdin_ready(GIOChannel* channel, GIOCondition condition, gpointer data) {
   auto* browser = static_cast<Browser*>(data);
   if (condition & (G_IO_HUP | G_IO_ERR)) {

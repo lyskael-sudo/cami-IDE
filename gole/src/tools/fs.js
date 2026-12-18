@@ -8,9 +8,11 @@ const config = require('../config');
 const { truncate, resolve, formatBytes, rel, walk } = require('./util');
 
 /** Show a find/replace snippet in messages without dumping the whole thing */
+// Produit un aperçu limité du contenu demandé.
 const preview = s => JSON.stringify(s.length > 80 ? s.slice(0, 80) + '…' : s);
 
 /** Where does a failed "find" first diverge from the file? Lets the model fix it in one step. */
+// Suggère une correction lorsque la recherche échoue.
 function nearMiss(content, find) {
   const lines = content.split('\n');
   const want  = find.split('\n');
@@ -27,11 +29,13 @@ function nearMiss(content, find) {
   });
   if (!best) return '';
 
+  // Échappe ou normalise une valeur pour la requête courante.
   const q    = s => s === undefined ? '(end of file)' : JSON.stringify(s.slice(0, 300));
   const at   = best.start + best.k;
   return `\nClosest match starts at line ${best.start + 1}; line ${best.k + 1} of "find" differs from file line ${at + 1}:\n  file: ${q(lines[at])}\n  find: ${q(want[best.k])}`;
 }
 
+// Écrit le contenu fourni dans un fichier.
 function writeFile(filePath, content, append = false) {
   const abs = resolve(filePath);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -48,6 +52,7 @@ module.exports.tools = {
       start_line  : { type: 'number',  required: false, description: 'First line to read (1-indexed, default 1)' },
       end_line    : { type: 'number',  required: false, description: 'Last line to read (inclusive)' },
     },
+    // Exécute l’opération demandée.
     async execute({ path: filePath, start_line, end_line }) {
       const abs = resolve(filePath);
       if (!fs.existsSync(abs))            throw new Error(`File not found: ${filePath}`);
@@ -83,6 +88,7 @@ module.exports.tools = {
       content : { type: 'string',  required: true,  description: 'Full file content (or the text to append)' },
       append  : { type: 'boolean', required: false, description: 'Append instead of overwriting (default: false)' },
     },
+    // Exécute l’opération demandée.
     async execute({ path: filePath, content, append = false }) {
       writeFile(filePath, content, append);
       const bytes = formatBytes(Buffer.byteLength(String(content), 'utf8'));
@@ -98,6 +104,7 @@ module.exports.tools = {
     parameters: {
       files: { type: 'array', required: true, description: 'Array of {path, content} objects' },
     },
+    // Exécute l’opération demandée.
     async execute({ files }) {
       if (!Array.isArray(files)) throw new Error('"files" must be an array of {path, content}');
       for (const f of files) writeFile(f.path, f.content);
@@ -115,6 +122,7 @@ module.exports.tools = {
       use_regex      : { type: 'boolean', required: false, description: 'Treat "find" as a JS regex (default: false)' },
       all_occurrences: { type: 'boolean', required: false, description: 'Replace every match instead of requiring exactly one (default: false)' },
     },
+    // Exécute l’opération demandée.
     async execute({ path: filePath, find, replace, use_regex = false, all_occurrences = false }) {
       if (find === '') throw new Error('"find" must not be empty');
       const abs     = resolve(filePath);
@@ -142,6 +150,7 @@ module.exports.tools = {
     parameters: {
       path: { type: 'string', required: true, description: 'File to delete' },
     },
+    // Exécute l’opération demandée.
     async execute({ path: filePath }) {
       const abs = resolve(filePath);
       if (!fs.existsSync(abs)) throw new Error(`File not found: ${filePath}`);
@@ -158,6 +167,7 @@ module.exports.tools = {
       recursive   : { type: 'boolean', required: false, description: 'Recurse into sub-directories (default: false)' },
       show_hidden : { type: 'boolean', required: false, description: 'Include hidden files starting with . (default: false)' },
     },
+    // Exécute l’opération demandée.
     async execute({ path: dirPath = '.', recursive = false, show_hidden = false }) {
       const abs = resolve(dirPath);
       if (!fs.existsSync(abs))             throw new Error(`Directory not found: ${dirPath}`);

@@ -81,13 +81,17 @@ const SELECTORS = {
 };
 
 class DeepSeekProvider extends AIProviderAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('deepseek');
     this.selectors = SELECTORS;
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   get url()   { return 'https://chat.deepseek.com'; }
+  // Retourne le nom lisible du fournisseur.
   get label() { return 'DeepSeek'; }
+  // Fournit les motifs indiquant une génération en cours.
   get busyPattern() { return BUSY_RE; }
 }
 

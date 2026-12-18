@@ -18,6 +18,7 @@ const { parseResponse,
         extractCommentary }        = require('./parser');
 const { ConversationManager }      = require('./prompt');
 const { SubagentPool }             = require('./subagents');
+const { requiresToolApproval, summarizeToolAction } = require('./approval');
 
 // Slash commands: [command, description]
 const COMMANDS = [
@@ -37,6 +38,7 @@ const COMMANDS = [
 
 const HISTORY_FILE = path.join(config.GOLE_HOME, 'history.json');
 
+// Charge l’historique des conversations enregistré.
 function loadHistory() {
   try { return JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8')); } catch { return []; }
 }
@@ -46,6 +48,7 @@ function loadHistory() {
 // ─────────────────────────────────────────────
 
 class DeepSeekAgent {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(options = {}) {
     this.browser      = new DeepSeekBrowser();
     this.browser.onLoginRequired = options.onLoginRequired || null;
@@ -60,16 +63,18 @@ class DeepSeekAgent {
   // ── Public API ──────────────────────────────────────────────────────────────
 
   /** Boot the browser, load DeepSeek and connect MCP servers (before the first prompt lists the tools) */
+  // Initialise les ressources et les connexions nécessaires.
   async init({ mcp = true } = {}) {
     await this.browser.launch();
     web.bind(this.browser);
-    this._subagentPool = new SubagentPool(this.browser);
+    this._subagentPool = new SubagentPool(this.browser, this.options.requestToolApproval);
     subagentsTool.bind(this._subagentPool); // lets DeepSeek call spawn_subagents itself, not just /subagents
     if (mcp) await connectMcpServers();
     await this.browser.newChat();
   }
 
   /** Shut down cleanly */
+  // Ferme proprement les ressources puis termine le fonctionnement.
   async shutdown() {
     stopProcesses();
     closeMcp();
@@ -77,10 +82,21 @@ class DeepSeekAgent {
     await this.browser.close();
   }
 
+  // Réinitialise l’historique de l’agent et ouvre une nouvelle conversation fournisseur.
+  async newSession() {
+    if (this._running) {
+      throw new Error('Arrêtez la tâche en cours avant de démarrer une nouvelle session.');
+    }
+    await this.browser.newChat();
+    this.conversation = new ConversationManager();
+    this._chatTask = null;
+  }
+
   /**
    * Run a task to completion.
    * Returns the final response string.
    */
+  // Exécute la tâche demandée.
   async run(task) {
     this._running   = true;
     this._abort     = false;
@@ -95,10 +111,12 @@ class DeepSeekAgent {
     }
   }
 
+  // Émet un événement à destination des consommateurs.
   _emit(event) {
     if (typeof this.options.onEvent === 'function') this.options.onEvent(event);
   }
 
+  // Boucle jusqu’à obtenir une réponse finale ou épuiser les itérations.
   async _runLoop(task) {
     if (this.interactive) logger.dim('Esc or /stop = stop · type a message + Enter = send it with the next step');
     const maxIter   = config.MAX_ITERATIONS;
@@ -177,6 +195,17 @@ class DeepSeekAgent {
         let isError = false;
 
         try {
+          if (requiresToolApproval(parsed.name) && this.options.requestToolApproval) {
+            const approved = await this.options.requestToolApproval(
+              parsed.name,
+              summarizeToolAction(parsed.name, parsed.args),
+              { signal: this._ctrl.signal }
+            );
+            if (!approved) {
+              throw new Error('Action refusée par l’utilisateur.');
+            }
+          }
+          if (this._abort) return this._stopped();
           result  = await executeTool(parsed.name, parsed.args, { signal: this._ctrl.signal, isSubagent: !!this.options.subagentInfo });
           logger.toolResult(result);
         } catch (err) {
@@ -184,6 +213,7 @@ class DeepSeekAgent {
           isError = true;
           logger.toolResult(result, true);
         }
+        if (this._abort) return this._stopped();
         const visibleResult = String(result).slice(0, 1_500);
         this._emit({ type: 'tool-result', name: parsed.name, result: visibleResult, isError });
 
@@ -266,12 +296,16 @@ class DeepSeekAgent {
    * Run the agent in interactive mode — keeps the browser open
    * and accepts tasks one after another.
    */
+  // Démarre une session interactive avec l’utilisateur.
   async runInteractive() {
     const ui = this.ui = new InputUI();
     ui.setCommands(COMMANDS);
+    // Réagit à l’échappement depuis l’interface.
     ui.onEscape    = () => this.stop();
+    // Réagit à une interruption clavier.
     ui.onInterrupt = () => (this._running ? this.stop() : process.kill(process.pid, 'SIGINT'));
     // Text sent while the agent works: /stop stops it, anything else is a message for the next step
+    // Réagit lorsque l’entrée est déjà occupée.
     ui.onBusyInput = text => {
       if (['/stop', 'stop', '/стоп', 'стоп'].includes(text.trim().toLowerCase())) return this.stop();
       this._inbox.push(text.trim());
@@ -286,7 +320,9 @@ class DeepSeekAgent {
     ui.setStatus({ headless: config.HEADLESS, dir: path.basename(config.WORKING_DIR), subagents: config.SUBAGENTS_ENABLED });
     this._showContext();
 
+    // Demande une valeur ou une confirmation à l’utilisateur.
     const ask = async () => ui.ask();
+    // Exécute une tâche autonome jusqu’à son terme ou son arrêt.
     const runTask = async text => {
       ui.setStatus({ busy: true });
       try { return await this.run(text); }
@@ -400,6 +436,7 @@ class DeepSeekAgent {
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   /** Ask the running task to stop (also aborts the in-page wait + generation). */
+  // Arrête l’opération en cours.
   stop() {
     if (!this._running || this._abort) return;
     this._abort = true;
@@ -409,12 +446,14 @@ class DeepSeekAgent {
     logger.warn('Stopping…');
   }
 
+  // Indique si l’exécution a été arrêtée.
   _stopped() {
     logger.warn('Stopped by user. Send a new message, or type "continue" to resume.');
     return 'Stopped by user.';
   }
 
   /** Send a message; if the chat is >= CONTEXT_ROLLOVER of the limit, hand off to a fresh chat first. */
+  // Envoie les données courantes vers le service distant.
   async _send(msg) {
     if (this._inbox.length) {
       const notes = this._inbox.splice(0).join('\n');
@@ -431,6 +470,7 @@ class DeepSeekAgent {
   }
 
   /** Ask DeepSeek for a handoff summary, then continue in a new chat with system prompt + summary. */
+  // Transfère le contexte vers une nouvelle fenêtre lorsque nécessaire.
   async _rollover(pendingMsg) {
     logger.warn(`Context ≥ ${Math.round(config.CONTEXT_ROLLOVER * 100)}% — summarizing and moving to a new chat...`);
     await this.browser.sendMessage(
@@ -461,6 +501,7 @@ class DeepSeekAgent {
     return this.browser.sendMessage(first);
   }
 
+  // Affiche le contexte courant à l’utilisateur.
   _showContext() {
     const used  = this.conversation.estimatedTokens;
     const limit = config.CONTEXT_LIMIT;
@@ -472,6 +513,7 @@ class DeepSeekAgent {
   }
 
   /** Upsert this chat (keyed by DeepSeek chat URL) into history.json */
+  // Persiste l’historique local.
   _saveHistory() {
     if (this.options.subagentInfo) return; // throwaway subagent chats would push real ones out of /history
     try {
@@ -485,6 +527,7 @@ class DeepSeekAgent {
     } catch {}
   }
 
+  // Affiche l’historique enregistré.
   _printHistory() {
     const list = loadHistory();
     if (!list.length) return logger.info('No saved chats yet.');
@@ -494,6 +537,7 @@ class DeepSeekAgent {
     logger.dim('Resume with: /resume <n>');
   }
 
+  // Produit un aperçu du répertoire de travail courant.
   _getWorkingDirListing() {
     const root = config.WORKING_DIR;
     const list = walk(root, { hidden: true, maxDepth: 3, limit: 80 })
@@ -501,6 +545,7 @@ class DeepSeekAgent {
     return list.join('\n') || '(empty directory)';
   }
 
+  // Conserve le journal complet de la conversation.
   async _saveConversationLog(task, finalResponse) {
     try {
       const logsDir = path.join(config.GOLE_HOME, 'logs');

@@ -5,12 +5,14 @@
 
 namespace cami {
 
+  // Retourne l’identifiant de page contenu dans les paramètres.
 int get_page_id(JsonObject* params) {
   if (!params || !json_object_has_member(params, "pageId")) return 0;
   return static_cast<int>(json_object_get_int_member(params, "pageId"));
 }
 
 
+  // Sérialise un nœud JSON et l’écrit sur la sortie standard.
 void write_json(JsonNode* node) {
   JsonGenerator* generator = json_generator_new();
   json_generator_set_root(generator, node);
@@ -25,6 +27,7 @@ void write_json(JsonNode* node) {
 }
 
 
+  // Envoie une réponse JSON réussie ou une erreur au client.
 void send_response(const std::string& id, JsonNode* result, const char* error) {
   JsonBuilder* builder = json_builder_new();
   json_builder_begin_object(builder);
@@ -49,6 +52,7 @@ void send_response(const std::string& id, JsonNode* result, const char* error) {
 }
 
 
+  // Envoie une valeur texte comme résultat JSON.
 void send_string_response(const std::string& id, const char* value) {
   JsonNode* result = json_node_new(JSON_NODE_VALUE);
   json_node_set_string(result, value ? value : "");
@@ -57,6 +61,7 @@ void send_string_response(const std::string& id, const char* value) {
 }
 
 
+  // Annonce une seule fois que le navigateur est prêt.
 void send_ready_event(Browser* browser, const char* uri) {
   if (browser->ready_sent) return;
   browser->ready_sent = true;
@@ -74,6 +79,7 @@ void send_ready_event(Browser* browser, const char* uri) {
 }
 
 
+  // Vérifie que l’URL est autorisée pour le navigateur.
 bool valid_web_url(const char* raw_url) {
   if (!raw_url || !*raw_url) return false;
   GError* error = nullptr;
@@ -81,15 +87,19 @@ bool valid_web_url(const char* raw_url) {
   if (error) g_error_free(error);
   if (!uri) return false;
   const char* scheme = g_uri_get_scheme(uri);
+  const char* host = g_uri_get_host(uri);
   const bool allowed = scheme &&
-      (g_ascii_strcasecmp(scheme, "http") == 0 ||
-       g_ascii_strcasecmp(scheme, "https") == 0 ||
-       g_ascii_strcasecmp(scheme, "about") == 0);
+      (((g_ascii_strcasecmp(scheme, "http") == 0 ||
+         g_ascii_strcasecmp(scheme, "https") == 0) &&
+        host && *host) ||
+       (g_ascii_strcasecmp(scheme, "about") == 0 &&
+        g_ascii_strcasecmp(raw_url, "about:blank") == 0));
   g_uri_unref(uri);
   return allowed;
 }
 
 
+  // Extrait une chaîne depuis un membre JSON lorsqu’elle est valide.
 const char* get_string_member(JsonObject* object, const char* name) {
   if (!json_object_has_member(object, name)) return nullptr;
   JsonNode* node = json_object_get_member(object, name);

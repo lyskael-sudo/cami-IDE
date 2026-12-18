@@ -18,7 +18,7 @@ const GOLE_HOME = process.env.CAMI_GOLE_HOME
 const defaults = {
   // Selection (overridable via CLI --browser / --ai and ~/.gole/config.json)
   BROWSER        : 'chromium',          // chromium | firefox | brave | librewolf | tor | webkit
-  AI             : 'deepseek',          // deepseek | gemini | openai-compatible | hackerai | venice | mistral
+  AI             : 'deepseek',          // deepseek | gemini | openai-compatible | openrouter | hackerai | venice | mistral
 
   // Browser
   GOLE_URL       : 'https://chat.deepseek.com', // default URL (provider overrides this)
@@ -64,6 +64,7 @@ const defaults = {
 //  3. built-in defaults
 // ─────────────────────────────────────────────
 
+// Charge un fichier JSON et retourne son contenu.
 function loadJson(filePath) {
   try {
     if (fs.existsSync(filePath)) {
@@ -96,6 +97,7 @@ const globalConfig  = loadJson(globalConfigPath);
 const projectConfig = loadJson(projectConfigPath);
 
 // Accept both UPPER_CASE keys (internal) and lower-case keys (user config file).
+// Normalise les données de configuration en une structure stable.
 const normalize = obj => {
   const out = {};
   for (const [k, v] of Object.entries(obj || {})) {

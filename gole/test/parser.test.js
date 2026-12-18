@@ -5,51 +5,62 @@ const { parseResponse, extractCommentary, endsInUnterminatedString } = require('
 
 const FENCE = '```';
 
+// Vérifie : fenced tool_call block.
 test('fenced tool_call block', () => {
   const r = parseResponse(`${FENCE}tool_call\n{"name":"read_file","args":{"path":"a.js"}}\n${FENCE}`);
   assert.deepStrictEqual([r.type, r.name, r.args], ['tool_call', 'read_file', { path: 'a.js' }]);
 });
 
+// Vérifie : bare tool_call text (DOM-stripped fence).
 test('bare tool_call text (DOM-stripped fence)', () => {
   const r = parseResponse('tool_call\n{"name":"list_directory","args":{"path":"."}}');
   assert.strictEqual(r.name, 'list_directory');
 });
 
+// Vérifie : trailing comma is repaired.
 test('trailing comma is repaired', () => {
   const r = parseResponse(`${FENCE}tool_call\n{"name":"read_file","args":{"path":"a",},}\n${FENCE}`);
   assert.strictEqual(r.type, 'tool_call');
 });
 
+// Vérifie : invalid JSON in tool_call fence is a parse error.
 test('invalid JSON in tool_call fence is a parse error', () => {
   assert.strictEqual(parseResponse(`${FENCE}tool_call\n{nope\n${FENCE}`).type, 'error');
 });
 
+// Vérifie : final answer quoting a package.json is NOT a tool call.
 test('final answer quoting a package.json is NOT a tool call', () => {
   const r = parseResponse(`Done. Your package:\n${FENCE}json\n{"name":"my-app","version":"1.0.0"}\n${FENCE}`);
   assert.strictEqual(r.type, 'final');
 });
 
+// Vérifie : loose json block with a real tool name still works.
 test('loose json block with a real tool name still works', () => {
   const r = parseResponse(`${FENCE}json\n{"name":"run_command","args":{"command":"ls"}}\n${FENCE}`);
   assert.strictEqual(r.name, 'run_command');
 });
 
+// Vérifie : thinking blocks are stripped.
 test('thinking blocks are stripped', () => {
   const r = parseResponse('<think>hmm {"name":"delete_file"}</think>All done.');
   assert.deepStrictEqual([r.type, r.content], ['final', 'All done.']);
 });
 
+// Vérifie : commentary before a tool call is extracted.
 test('commentary before a tool call is extracted', () => {
   const t = `Reading the file first.\n${FENCE}tool_call\n{"name":"read_file","args":{"path":"a"}}\n${FENCE}`;
   assert.strictEqual(extractCommentary(t), 'Reading the file first.');
 });
 
+// Vérifie : browser tool via loose json block.
 test('browser tool via loose json block', () => {
   const r = parseResponse(`${FENCE}json\n{"name":"browser_click","args":{"ref":3}}\n${FENCE}`);
   assert.deepStrictEqual([r.type, r.name, r.args], ['tool_call', 'browser_click', { ref: 3 }]);
 });
 
+// Vérifie : registered MCP tool is recognised, unknown one is not.
 test('registered MCP tool is recognised, unknown one is not', () => {
+  // Exécute l’opération demandée.
   require('../src/tools').registerTool('mcp__demo__ping', { description: 'x', parameters: {}, execute: async () => 'pong' });
   assert.strictEqual(parseResponse(`${FENCE}json\n{"name":"mcp__demo__ping","args":{}}\n${FENCE}`).name, 'mcp__demo__ping');
   assert.strictEqual(parseResponse(`${FENCE}json\n{"name":"mcp__nope__x","args":{}}\n${FENCE}`).type, 'final');
@@ -57,27 +68,32 @@ test('registered MCP tool is recognised, unknown one is not', () => {
 
 // ── Mid-stream reads: truncated tool calls are "incomplete", not "error" ─────
 
+// Vérifie : tool_call read mid-stream (unterminated string) is incomplete, not an error.
 test('tool_call read mid-stream (unterminated string) is incomplete, not an error', () => {
   // Captured before DeepSeek finished streaming a large content field.
   const r = parseResponse('tool_call\n{"name":"write_files","args":{"files":[{"path":"a.c","content":"/* start of a long file');
   assert.strictEqual(r.type, 'incomplete');
 });
 
+// Vérifie : unclosed tool_call fence is incomplete.
 test('unclosed tool_call fence is incomplete', () => {
   const r = parseResponse(`${FENCE}tool_call\n{"name":"write_files","args":{"files":[`);
   assert.strictEqual(r.type, 'incomplete');
 });
 
+// Vérifie : complete-but-malformed JSON (not mid-stream) stays an error.
 test('complete-but-malformed JSON (not mid-stream) stays an error', () => {
   // `{nope` is unbalanced but never inside an open string → a real model mistake.
   assert.strictEqual(parseResponse(`${FENCE}tool_call\n{nope\n${FENCE}`).type, 'error');
 });
 
+// Vérifie : complete valid tool_call still parses (regression).
 test('complete valid tool_call still parses (regression)', () => {
   const r = parseResponse(`${FENCE}tool_call\n{"name":"read_file","args":{"path":"a.js"}}\n${FENCE}`);
   assert.deepStrictEqual([r.type, r.name], ['tool_call', 'read_file']);
 });
 
+// Vérifie : endsInUnterminatedString distinguishes truncation from malformed/complete.
 test('endsInUnterminatedString distinguishes truncation from malformed/complete', () => {
   assert.strictEqual(endsInUnterminatedString('{"a":"oops'), true);   // cut inside a string
   assert.strictEqual(endsInUnterminatedString('{nope'), false);       // malformed, no open string
@@ -90,16 +106,19 @@ test('endsInUnterminatedString distinguishes truncation from malformed/complete'
 const README = `# app\n\n${FENCE}bash\nnpm i\n${FENCE}\n\nDone.`;
 const writeReadme = JSON.stringify({ name: 'write_file', args: { path: 'README.md', content: README } });
 
+// Vérifie : tool_call whose content contains ``` parses (fenced).
 test('tool_call whose content contains ``` parses (fenced)', () => {
   const r = parseResponse(`${FENCE}tool_call\n${writeReadme}\n${FENCE}`);
   assert.deepStrictEqual([r.type, r.name, r.args.content], ['tool_call', 'write_file', README]);
 });
 
+// Vérifie : tool_call whose content contains ``` parses (bare).
 test('tool_call whose content contains ``` parses (bare)', () => {
   const r = parseResponse(`tool_call\n${writeReadme}`);
   assert.deepStrictEqual([r.type, r.args.content], ['tool_call', README]);
 });
 
+// Vérifie : mid-stream read cut after an inner ``` is incomplete.
 test('mid-stream read cut after an inner ``` is incomplete', () => {
   const cut = writeReadme.slice(0, writeReadme.indexOf('npm'));
   assert.strictEqual(parseResponse(`${FENCE}tool_call\n${cut}`).type, 'incomplete');

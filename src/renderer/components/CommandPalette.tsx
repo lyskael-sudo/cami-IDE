@@ -9,11 +9,13 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
+  Globe2,
   ListChecks,
   ListTree,
   LoaderCircle,
   PanelBottom,
   Play,
+  Puzzle,
   RefreshCw,
   Save,
   SaveAll,
@@ -27,6 +29,7 @@ import {
 import * as monaco from 'monaco-editor'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { QuickOpenFile } from '../../preload'
+import type { InstalledExtension } from '../../extensions'
 import { flattenDocumentSymbols } from '../lsp/fallbackSymbols'
 import {
   documentSymbolsWithFallback,
@@ -41,6 +44,7 @@ import {
 import { useTaskStore } from '../store/taskStore'
 import { LanguageIcon } from './LanguageIcon'
 import { formatShortcut } from './shortcutLabels'
+import { runExtensionAction } from '../extensionsRuntime'
 
 interface CommandItem {
   id: string
@@ -64,6 +68,7 @@ interface WorkspaceSymbolPaletteEntry extends SymbolPaletteEntry {
   containerName: string | null
 }
 
+// Implémente la logique de normalize.
 function normalize(value: string): string {
   return value
     .normalize('NFD')
@@ -71,6 +76,7 @@ function normalize(value: string): string {
     .toLocaleLowerCase()
 }
 
+// Implémente la logique de command matches.
 function commandMatches(command: CommandItem, query: string): boolean {
   const needle = normalize(query.trim())
   if (!needle) {
@@ -83,11 +89,13 @@ function commandMatches(command: CommandItem, query: string): boolean {
     .every((token) => haystack.includes(token))
 }
 
+// Implémente la logique de file name of.
 function fileNameOf(filePath: string): string {
   const segments = filePath.split(/[\\/]/)
   return segments[segments.length - 1] || filePath
 }
 
+// Implémente la logique de score file.
 function scoreFile(file: QuickOpenFile, query: string): number {
   const needle = normalize(query.trim())
   if (!needle) {
@@ -116,11 +124,13 @@ function scoreFile(file: QuickOpenFile, query: string): number {
   return score
 }
 
+// Implémente la logique de parent directory.
 function parentDirectory(filePath: string): string {
   const index = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
   return index > 0 ? filePath.slice(0, index) : filePath
 }
 
+// Rend le composant CommandPalette avec son interface et ses interactions.
 export function CommandPalette(): React.JSX.Element | null {
   const isOpen = useEditorStore((state) => state.commandPaletteOpen)
   const mode = useEditorStore((state) => state.commandPaletteMode)
@@ -146,6 +156,8 @@ export function CommandPalette(): React.JSX.Element | null {
   const [symbolsLoading, setSymbolsLoading] = useState(false)
   const [workspaceSymbolsLoading, setWorkspaceSymbolsLoading] = useState(false)
   const [symbolsError, setSymbolsError] = useState<string | null>(null)
+  const [installedExtensions, setInstalledExtensions] = useState<InstalledExtension[]>([])
+  const [extensionsError, setExtensionsError] = useState<string | null>(null)
   const taskDefinitions = useTaskStore((state) => state.tasks)
   const taskLoading = useTaskStore((state) => state.loading)
   const taskError = useTaskStore((state) => state.error)
@@ -157,19 +169,47 @@ export function CommandPalette(): React.JSX.Element | null {
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    if (!isOpen || mode !== 'commands') return
+    let active = true
+    void Promise.all([
+      window.electronAPI.extensions.listInstalled(),
+      window.electronAPI.extensions.listInstalledOpenVsx()
+    ]).then(
+      ([local, openVsx]) => {
+        if (active) {
+          const merged = new Map([...local, ...openVsx].map((extension) => [extension.manifest.id, extension]))
+          const extensions = [...merged.values()].filter((extension) => extension.enabled)
+          setInstalledExtensions(extensions)
+          setExtensionsError(null)
+        }
+      },
+      (error: unknown) => {
+        if (active) setExtensionsError(getErrorMessage(error))
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [isOpen, mode])
+
   const store = useEditorStore
   const commands = useMemo<CommandItem[]>(() => {
+// Retourne ou charge les données nécessaires à state.
     const getState = () => store.getState()
+// Implémente la logique de active path.
     const activePath = (): string | null => {
       const state = getState()
       return state.splitOpen && state.activePane === 'secondary'
         ? state.secondaryFilePath
         : state.activeFilePath
     }
+// Construit parent path.
     const createParentPath = (): string | null => {
       const target = activePath()
       return target ? parentDirectory(target) : getState().workspace?.path ?? null
     }
+// Ferme then.
     const closeThen = (action: () => void) => (): void => {
       closePalette()
       action()
@@ -221,6 +261,7 @@ export function CommandPalette(): React.JSX.Element | null {
         detail: 'Navigation',
         shortcut: 'Ctrl+P',
         icon: FileSearch,
+// Implémente la logique de run.
         run: () => {
           openPalette('files')
           setQuery('')
@@ -232,6 +273,7 @@ export function CommandPalette(): React.JSX.Element | null {
         label: 'Palette de commandes',
         detail: 'Navigation',
         icon: Search,
+// Implémente la logique de run.
         run: () => {
           openPalette('commands')
           setQuery('')
@@ -370,6 +412,15 @@ export function CommandPalette(): React.JSX.Element | null {
         })
       },
       {
+        id: 'show-extensions',
+        label: 'Gérer les extensions',
+        detail: 'Extensions',
+        icon: Puzzle,
+        run: closeThen(() => {
+          getState().setSidebarView('extensions')
+        })
+      },
+      {
         id: 'refresh-explorer',
         label: 'Actualiser l’explorateur',
         detail: 'Espace de travail',
@@ -479,11 +530,22 @@ export function CommandPalette(): React.JSX.Element | null {
         })
       },
       {
+        id: 'show-web-preview',
+        label: 'Afficher l’aperçu Web',
+        detail: 'Développement Web',
+        shortcut: 'Ctrl+Shift+W',
+        icon: Globe2,
+        run: closeThen(() => {
+          getState().showPanel('web-preview')
+        })
+      },
+      {
         id: 'document-symbols',
         label: 'Symboles du fichier…',
         detail: 'Navigation',
         shortcut: 'Ctrl+Shift+O',
         icon: Code2,
+// Implémente la logique de run.
         run: () => {
           openPalette('symbols')
           setQuery('')
@@ -496,6 +558,7 @@ export function CommandPalette(): React.JSX.Element | null {
         detail: 'Navigation',
         shortcut: 'Ctrl+T',
         icon: Code2,
+// Implémente la logique de run.
         run: () => {
           openPalette('workspace-symbols')
           setQuery('')
@@ -508,6 +571,7 @@ export function CommandPalette(): React.JSX.Element | null {
         detail: 'Tâches',
         shortcut: 'Ctrl+Shift+B',
         icon: ListChecks,
+// Implémente la logique de run.
         run: () => {
           openPalette('tasks')
           setQuery('')
@@ -520,6 +584,7 @@ export function CommandPalette(): React.JSX.Element | null {
         detail: 'Débogage',
         shortcut: 'F5',
         icon: Play,
+// Implémente la logique de run.
         run: () => {
           closePalette()
           void useDebugStore
@@ -573,10 +638,39 @@ export function CommandPalette(): React.JSX.Element | null {
       }
     ]
 
-    return items.filter((item): item is CommandItem => item !== null)
+    const contributedCommands = installedExtensions.flatMap((extension) => {
+      const commandById = new Map(
+        extension.manifest.contributes.commands.map((command) => [command.id, command])
+      )
+      const commands = extension.manifest.contributes.commands.map((command) => ({
+        id: `extension:${extension.manifest.id}:${command.id}`,
+        label: command.title,
+        detail: `Extension · ${extension.manifest.name}`,
+        icon: Puzzle,
+        run: closeThen(() => runExtensionAction(command.action))
+      }))
+      const menuItems = extension.manifest.contributes.menus.flatMap((menu) => {
+        const command = commandById.get(menu.command)
+        return command
+          ? [{
+              id: `extension:${extension.manifest.id}:menu:${menu.id}`,
+              label: menu.title,
+              detail: `Menu · ${extension.manifest.name}`,
+              icon: Puzzle,
+              run: closeThen(() => runExtensionAction(command.action))
+            }]
+          : []
+      })
+      return [...commands, ...menuItems]
+    })
+    return [
+      ...items.filter((item): item is CommandItem => item !== null),
+      ...contributedCommands
+    ]
   }, [
     closePalette,
     isWorkspaceTrusted,
+    installedExtensions,
     openPalette,
     panelOpen,
     splitOpen,
@@ -594,7 +688,9 @@ export function CommandPalette(): React.JSX.Element | null {
         .map((entry) => entry.file),
     [files, query]
   )
+  const isFileMode = mode === 'files' || mode === 'files-side'
   const modeEntries = useMemo<CommandItem[]>(() => {
+// Implémente la logique de relative path.
     const relativePath = (filePath: string): string => {
       if (!workspace) {
         return filePath
@@ -609,6 +705,7 @@ export function CommandPalette(): React.JSX.Element | null {
         label: entry.name,
         detail: `${entry.detail ? `${entry.detail} · ` : ''}${relativePath(entry.path)}:${entry.line}`,
         icon: Code2,
+// Implémente la logique de run.
         run: () => {
           closePalette()
           void useEditorStore.getState().openFile(entry.path, entry.line, entry.column)
@@ -622,6 +719,7 @@ export function CommandPalette(): React.JSX.Element | null {
         label: entry.name,
         detail: `${entry.containerName ? `${entry.containerName} · ` : ''}${relativePath(entry.path)}:${entry.line}`,
         icon: Code2,
+// Implémente la logique de run.
         run: () => {
           closePalette()
           void useEditorStore.getState().openFile(entry.path, entry.line, entry.column)
@@ -635,6 +733,7 @@ export function CommandPalette(): React.JSX.Element | null {
         label: task.label,
         detail: task.detail || task.group || task.source,
         icon: Play,
+// Implémente la logique de run.
         run: () => {
           closePalette()
           void useTaskStore.getState().runTask(task.id)
@@ -648,6 +747,7 @@ export function CommandPalette(): React.JSX.Element | null {
         label: configuration.name,
         detail: `${configuration.type === 'node' ? 'Node.js' : 'DAP'}${configuration.program ? ` · ${fileNameOf(configuration.program)}` : ''}`,
         icon: Bug,
+// Implémente la logique de run.
         run: () => {
           closePalette()
           void useDebugStore.getState().startConfiguration(configuration.id)
@@ -670,7 +770,7 @@ export function CommandPalette(): React.JSX.Element | null {
     () => modeEntries.filter((entry) => commandMatches(entry, query)).slice(0, 200),
     [modeEntries, query]
   )
-  const resultCount = mode === 'files' ? filteredFiles.length : filteredEntries.length
+  const resultCount = isFileMode ? filteredFiles.length : filteredEntries.length
 
   useEffect(() => {
     if (!isOpen) {
@@ -682,7 +782,7 @@ export function CommandPalette(): React.JSX.Element | null {
   }, [isOpen, mode])
 
   useEffect(() => {
-    if (!isOpen || mode !== 'files') {
+    if (!isOpen || !isFileMode) {
       return
     }
 
@@ -715,7 +815,7 @@ export function CommandPalette(): React.JSX.Element | null {
     return () => {
       cancelled = true
     }
-  }, [isOpen, mode, workspace])
+  }, [isOpen, isFileMode, mode, workspace])
 
   useEffect(() => {
     if (!isOpen || mode !== 'symbols') {
@@ -863,13 +963,22 @@ export function CommandPalette(): React.JSX.Element | null {
     return null
   }
 
+// Implémente la logique de run selected.
   const runSelected = (): void => {
-    if (mode === 'files') {
+    if (isFileMode) {
       const file = filteredFiles[selectedIndex]
       if (!file) {
         return
       }
       closePalette()
+      if (mode === 'files-side') {
+        const state = useEditorStore.getState()
+        if (state.splitOpen) {
+          state.setActivePane('secondary')
+        } else {
+          state.toggleSplit()
+        }
+      }
       void useEditorStore.getState().openFile(file.path)
       return
     }
@@ -881,6 +990,7 @@ export function CommandPalette(): React.JSX.Element | null {
     entry.run()
   }
 
+// Gère l’action ou l’événement correspondant à handle mode change.
   const handleModeChange = (nextMode: CommandPaletteMode): void => {
     setQuery('')
     setSelectedIndex(0)
@@ -888,7 +998,7 @@ export function CommandPalette(): React.JSX.Element | null {
   }
 
   const selectedId =
-    mode === 'files'
+    isFileMode
       ? filteredFiles[selectedIndex]
         ? `command-file-${selectedIndex}`
         : undefined
@@ -907,13 +1017,15 @@ export function CommandPalette(): React.JSX.Element | null {
             ? workspaceSymbolsLoading
             : false
   const entriesError =
-    mode === 'tasks'
-      ? taskError
-      : mode === 'debug'
-        ? debugError
-        : symbolsError
+    mode === 'commands'
+      ? extensionsError
+      : mode === 'tasks'
+        ? taskError
+        : mode === 'debug'
+          ? debugError
+          : symbolsError
   const modeTitle =
-    mode === 'files'
+    isFileMode
       ? 'un fichier'
       : mode === 'symbols'
         ? 'un symbole'
@@ -925,7 +1037,7 @@ export function CommandPalette(): React.JSX.Element | null {
               ? 'une configuration'
               : 'une commande'
   const placeholder =
-    mode === 'files'
+    isFileMode
       ? 'Rechercher un fichier par son nom ou son chemin…'
       : mode === 'symbols'
         ? 'Rechercher une classe, une fonction ou un symbole…'
@@ -965,7 +1077,7 @@ export function CommandPalette(): React.JSX.Element | null {
         <div className="command-mode-tabs">
           <button
             type="button"
-            className={mode === 'files' ? 'is-active' : undefined}
+            className={isFileMode ? 'is-active' : undefined}
             onClick={() => handleModeChange('files')}
           >
             <FileSearch size={13} strokeWidth={1.9} />
@@ -1055,7 +1167,7 @@ export function CommandPalette(): React.JSX.Element | null {
               }
             }}
           />
-          {filesLoading && mode === 'files' ? (
+          {filesLoading && isFileMode ? (
             <LoaderCircle size={14} className="spin" aria-label="Chargement des fichiers" />
           ) : entriesLoading ? (
             <LoaderCircle size={14} className="spin" aria-label={`Chargement des résultats`} />
@@ -1067,9 +1179,9 @@ export function CommandPalette(): React.JSX.Element | null {
           ref={listRef}
           className="command-results"
           role="listbox"
-          aria-label={mode === 'files' ? 'Fichiers' : 'Résultats'}
+          aria-label={isFileMode ? 'Fichiers' : 'Résultats'}
         >
-          {mode === 'files' ? (
+          {isFileMode ? (
             !workspace ? (
               <div className="command-empty">
                 <FolderOpen size={18} strokeWidth={1.5} />
@@ -1104,6 +1216,14 @@ export function CommandPalette(): React.JSX.Element | null {
                     }}
                     onClick={() => {
                       closePalette()
+                      if (mode === 'files-side') {
+                        const state = useEditorStore.getState()
+                        if (state.splitOpen) {
+                          state.setActivePane('secondary')
+                        } else {
+                          state.toggleSplit()
+                        }
+                      }
                       void useEditorStore.getState().openFile(file.path)
                     }}
                   >
@@ -1180,7 +1300,7 @@ export function CommandPalette(): React.JSX.Element | null {
             <kbd>Échap</kbd> fermer
           </span>
           <span className="command-count">
-            {mode === 'files' ? `${filteredFiles.length} fichier(s)` : `${filteredEntries.length} résultat(s)`}
+            {isFileMode ? `${filteredFiles.length} fichier(s)` : `${filteredEntries.length} résultat(s)`}
           </span>
         </div>
       </div>

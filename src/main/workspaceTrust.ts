@@ -14,10 +14,12 @@ interface WorkspaceTrustFile {
   workspaces: StoredWorkspaceTrust[]
 }
 
+/** Détermine si Workspace Trust Decision. */
 function isWorkspaceTrustDecision(value: unknown): value is WorkspaceTrustDecision {
   return value === 'trusted' || value === 'restricted'
 }
 
+/** Détermine si Workspace Trust File. */
 function isWorkspaceTrustFile(value: unknown): value is WorkspaceTrustFile {
   if (!value || typeof value !== 'object') {
     return false
@@ -53,14 +55,17 @@ function isWorkspaceTrustFile(value: unknown): value is WorkspaceTrustFile {
 export class WorkspaceTrustStore {
   private pendingWrite: Promise<void> = Promise.resolve()
 
+  /** Initialise une instance et ses dépendances. */
   constructor(private readonly filePath: string) {}
 
+  /** Obtient Decision. */
   async getDecision(workspacePath: string): Promise<WorkspaceTrustDecision | null> {
     await this.pendingWrite
     const records = await this.readRecords()
     return records.get(path.resolve(workspacePath)) ?? null
   }
 
+  /** Définit Decision. */
   setDecision(workspacePath: string, decision: WorkspaceTrustDecision): Promise<void> {
     if (!path.isAbsolute(workspacePath) || !isWorkspaceTrustDecision(decision)) {
       return Promise.reject(new Error('Décision de confiance ou chemin workspace invalide.'))
@@ -78,6 +83,7 @@ export class WorkspaceTrustStore {
     return operation
   }
 
+  /** Lit Records. */
   private async readRecords(): Promise<Map<string, WorkspaceTrustDecision>> {
     let contents: string
     try {
@@ -106,6 +112,7 @@ export class WorkspaceTrustStore {
     ]))
   }
 
+  /** Écrit Records. */
   private async writeRecords(records: Map<string, WorkspaceTrustDecision>): Promise<void> {
     await fs.mkdir(path.dirname(this.filePath), { recursive: true })
     const temporaryPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`

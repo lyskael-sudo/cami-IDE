@@ -21,14 +21,17 @@ export const useLanguageStore = create<LanguageState>((set) => ({
   symbols: {},
   symbolsLoading: {},
 
+// Efface workspace.
   clearWorkspace: () => {
     set({ servers: [], diagnostics: {}, symbols: {}, symbolsLoading: {} })
   },
 
+// Met à jour servers.
   setServers: (servers) => {
     set({ servers })
   },
 
+// Met à jour diagnostics.
   setDiagnostics: (path, diagnostics) => {
     set((state) => ({
       diagnostics: {
@@ -38,6 +41,7 @@ export const useLanguageStore = create<LanguageState>((set) => ({
     }))
   },
 
+// Efface diagnostics.
   clearDiagnostics: (path) => {
     set((state) => {
       if (!(path in state.diagnostics)) {
@@ -49,6 +53,7 @@ export const useLanguageStore = create<LanguageState>((set) => ({
     })
   },
 
+// Met à jour symbols.
   setSymbols: (path, symbols) => {
     set((state) => ({
       symbols: {
@@ -62,6 +67,7 @@ export const useLanguageStore = create<LanguageState>((set) => ({
     }))
   },
 
+// Met à jour symbols loading.
   setSymbolsLoading: (path, loading) => {
     set((state) => ({
       symbolsLoading: {
@@ -71,6 +77,7 @@ export const useLanguageStore = create<LanguageState>((set) => ({
     }))
   },
 
+// Efface symbols.
   clearSymbols: (path) => {
     set((state) => {
       if (!(path in state.symbols) && !(path in state.symbolsLoading)) {

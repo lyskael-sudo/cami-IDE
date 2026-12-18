@@ -14,6 +14,7 @@ import type { TaskDefinition, TaskRunStatus } from '../../preload'
 import { useEditorStore } from '../store/editorStore'
 import { useTaskStore } from '../store/taskStore'
 
+// Implémente la logique de status icon.
 function statusIcon(status: TaskRunStatus): React.JSX.Element {
   if (status === 'running') {
     return <LoaderCircle size={13} className="spin" strokeWidth={2} />
@@ -27,6 +28,7 @@ function statusIcon(status: TaskRunStatus): React.JSX.Element {
   return <span className="task-status-dot is-stopped" aria-hidden="true" />
 }
 
+// Implémente la logique de source label.
 function sourceLabel(task: TaskDefinition): string {
   if (task.source === 'package') {
     return 'package.json'
@@ -37,6 +39,7 @@ function sourceLabel(task: TaskDefinition): string {
   return 'Configuration'
 }
 
+// Rend le composant TaskPanel avec son interface et ses interactions.
 export function TaskPanel(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
   const isWorkspaceTrusted = useEditorStore(

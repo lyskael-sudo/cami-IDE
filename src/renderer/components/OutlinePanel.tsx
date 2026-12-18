@@ -14,6 +14,7 @@ import { useLanguageStore } from '../store/languageStore'
 
 const EMPTY_SYMBOLS: LspDocumentSymbol[] = []
 
+// Rend le composant OutlineNode avec son interface et ses interactions.
 function OutlineNode({
   symbol,
   depth,
@@ -94,6 +95,7 @@ function OutlineNode({
   )
 }
 
+// Rend le composant OutlinePanel avec son interface et ses interactions.
 export function OutlinePanel(): React.JSX.Element {
   const activeFilePath = useEditorStore((state) => state.activeFilePath)
   const activeFile = useEditorStore(
@@ -139,6 +141,7 @@ export function OutlinePanel(): React.JSX.Element {
     symbols.length
   ])
 
+// Implémente la logique de refresh.
   const refresh = (): void => {
     if (!activeFilePath) {
       return

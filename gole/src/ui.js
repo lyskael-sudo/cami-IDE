@@ -7,13 +7,16 @@ const readline = require('readline');
 
 const ESC  = '\x1b';
 const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+// Applique une couleur grisée au terminal.
 const gray = s => `${ESC}[90m${s}${ESC}[0m`;
+// Applique une couleur cyan au terminal.
 const cyan = s => `${ESC}[96m${s}${ESC}[0m`;
 
 // Terminals that report Shift+Enter distinctly send one of these; Alt+Enter is ESC+CR everywhere.
 const NEWLINE_SEQ = [`${ESC}[13;2u`, `${ESC}[27;2;13~`, `${ESC}\r`, `${ESC}\n`];
 
 class InputUI {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     this.buf      = '';
     this.cur      = 0;
@@ -31,14 +34,18 @@ class InputUI {
     this.pasting  = false;
     this._askRes  = null;
 
+    // Réagit lorsque l’entrée est déjà occupée.
     this.onBusyInput = () => {};   // text submitted while no ask() is pending
+    // Réagit à l’échappement depuis l’interface.
     this.onEscape    = () => {};
+    // Réagit à une interruption clavier.
     this.onInterrupt = () => {};   // Ctrl+C / Ctrl+D
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   /** Returns false when the terminal can't host the footer (caller falls back to plain readline). */
+  // Démarre l’interface utilisateur.
   start() {
     const out = process.stdout, inp = process.stdin;
     if (!out.isTTY || !inp.isTTY || (out.rows || 0) < 12) { this.fallback = true; return false; }
@@ -46,14 +53,17 @@ class InputUI {
     this.active = true;
     this._origWrite = out.write;
     this._write = out.write.bind(out);
+    // Écrit une sortie dans l’affichage courant.
     out.write = (chunk, enc, cb) => this._intercept(chunk, enc, cb);
 
     readline.emitKeypressEvents(inp);
     inp.setRawMode(true);
     inp.resume();
+    // Traite une saisie clavier.
     this._onKey = (s, k) => this._key(s, k);
     inp.on('keypress', this._onKey);
 
+    // Actualise la mise en page après redimensionnement.
     this._onResize = () => { this.footer = 0; this._write(`${ESC}[r`); this._paint(false); };
     out.on('resize', this._onResize);
 
@@ -69,6 +79,7 @@ class InputUI {
     return true;
   }
 
+  // Arrête l’opération en cours.
   stop() {
     if (!this.active) return;
     this.active = false;
@@ -83,14 +94,18 @@ class InputUI {
     process.stdin.pause();
   }
 
+  // Met à jour les commandes affichées.
   setCommands(list) { this.commands = list; }
+  // Met à jour l’état affiché.
   setStatus(patch)  { Object.assign(this.status, patch); if (this.active) this._paint(false); }
 
   /** Resolve with the next submitted text (null if the terminal closed). */
+  // Demande une valeur ou une confirmation à l’utilisateur.
   ask() {
     if (this.fallback) {
       this._rl = this._rl || readline.createInterface({ input: process.stdin, output: process.stdout });
       return new Promise(res => {
+        // Réagit à la fermeture de l’interface.
         const onClose = () => res(null);
         this._rl.once('close', onClose);
         this._rl.question('\n\x1b[96m❯\x1b[0m ', a => { this._rl.off('close', onClose); res(a); });
@@ -101,6 +116,7 @@ class InputUI {
 
   // ── Output interception: keep program output inside the scroll region ──────
 
+  // Intercepte une saisie avant son traitement normal.
   _intercept(chunk, enc, cb) {
     if (typeof enc === 'function') { cb = enc; enc = undefined; }
     if (!this.active) return this._write(chunk, enc, cb);
@@ -115,12 +131,14 @@ class InputUI {
 
   // ── Layout / rendering ─────────────────────────────────────────────────────
 
+  // Construit les éléments du menu courant.
   _menuItems() {
     if (this.buf.includes('\n') || !this.buf.startsWith('/')) return [];
     const q = this.buf.toLowerCase();
     return this.commands.filter(([c]) => c.startsWith(q)).slice(0, 10);
   }
 
+  // Calcule la disposition des panneaux.
   _layout() {
     const W = process.stdout.columns || 80;
     const H = process.stdout.rows || 24;
@@ -146,6 +164,7 @@ class InputUI {
     return { W, H, win, items, caretRow: caret.row - start, caretCol: caret.col, height: 1 + win.length + items.length + 1 };
   }
 
+  // Construit le texte d’état affiché.
   _statusText(W) {
     const s = this.status;
     const parts = [
@@ -162,6 +181,7 @@ class InputUI {
   }
 
   /** Build the escape sequence that (re)paints the footer and parks the cursor in the input box. */
+  // Dessine l’interface dans son état courant.
   _render(atOutputPos) {
     const L = this._layout();
     const { W, H } = L;
@@ -197,6 +217,7 @@ class InputUI {
     return s;
   }
 
+  // Peint une zone précise de l’affichage.
   _paint(atOutputPos) {
     if (!this.active) return;
     this._write(this._render(atOutputPos));
@@ -205,16 +226,21 @@ class InputUI {
 
   // ── Keyboard ───────────────────────────────────────────────────────────────
 
+  // Insère du texte dans la zone active.
   _insert(str) {
     this.buf = this.buf.slice(0, this.cur) + str + this.buf.slice(this.cur);
     this.cur += str.length;
   }
 
+  // Retourne le début de la ligne courante.
   _lineStart() { return this.buf.lastIndexOf('\n', this.cur - 1) + 1; }
+  // Retourne la fin de la ligne courante.
   _lineEnd()   { const i = this.buf.indexOf('\n', this.cur); return i < 0 ? this.buf.length : i; }
 
+  // Remplace le tampon éditable courant.
   _setBuf(text) { this.buf = text; this.cur = text.length; }
 
+  // Sélectionne une proposition dans la liste.
   _pick(run) {
     const cmd = this._menuItems()[this.sel][0];
     const hasArg = cmd.includes('<');
@@ -223,6 +249,7 @@ class InputUI {
     if (run && !hasArg) this._submit();
   }
 
+  // Soumet le contenu saisi.
   _submit() {
     let text = this.buf;
     if (text.endsWith('\\')) { this.buf = text.slice(0, -1) + '\n'; this.cur = this.buf.length; return; } // trailing \ = newline
@@ -238,6 +265,7 @@ class InputUI {
     else this.onBusyInput(text);
   }
 
+  // Interprète une action liée à une touche.
   _key(str, key) {
     if (!this.active || !key) return;
     const n = key.name, seq = key.sequence || str || '';
@@ -289,6 +317,7 @@ class InputUI {
     if (!this.pasting) this._paint(false);
   }
 
+  // Déplace le curseur d’une ligne.
   _moveLine(d) {
     const ls = this._lineStart(), col = this.cur - ls;
     if (d < 0) {
@@ -303,6 +332,7 @@ class InputUI {
     }
   }
 
+  // Navigue dans l’historique de saisie.
   _historyStep(d) {
     if (!this.history.length) return;
     if (this.hIdx === -1) { if (d > 0) return; this.draft = this.buf; this.hIdx = this.history.length; }

@@ -5,21 +5,26 @@
  * BrowserAdapter — interface every browser backend implements.
  */
 class BrowserAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(name) {
     if (new.target === BrowserAdapter) throw new Error('BrowserAdapter is abstract');
     this.name = name;
   }
 
+  // Expose le type Playwright associé à cette implémentation.
   get playwrightType() { throw new Error('playwrightType not implemented'); }
 
+  // Détermine le chemin de l’exécutable navigateur.
   getExecutablePath() { return null; }
 
+  // Construit les arguments de lancement du navigateur.
   getLaunchArgs() {
     return this.playwrightType === 'chromium'
       ? ['--disable-blink-features=AutomationControlled', '--no-first-run', '--disable-default-apps']
       : [];
   }
 
+  // Retourne la configuration réseau utilisée pour le proxy.
   getProxyConfig() { return null; }
 
   /**
@@ -31,12 +36,15 @@ class BrowserAdapter {
    * secure" — which is exactly why Gemini could not be signed into. Keep the
    * genuine UA; only a provider that explicitly asks for a spoof gets one.
    */
+  // Retourne l’identifiant utilisateur du navigateur.
   getUserAgent() {
     return undefined;
   }
 
+  // Vérifie ou installe les dépendances nécessaires au navigateur.
   ensureAvailable() {}
 
+  // Lance le navigateur configuré.
   async launch(sessionDir, opts = {}) {
     const playwright = require('playwright');
     const engine = playwright[this.playwrightType];

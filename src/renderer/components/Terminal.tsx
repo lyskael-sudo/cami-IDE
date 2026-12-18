@@ -25,10 +25,12 @@ const MAX_TERMINALS = 4
 const TERMINAL_FONT_FAMILY =
   '"SFMono-Regular", "Cascadia Code", "Liberation Mono", Menlo, Consolas, monospace'
 
+// Implémente la logique de clean terminal message.
 function cleanTerminalMessage(message: string): string {
   return message.replace(/[\r\n]+/g, ' ').trim()
 }
 
+// Implémente la logique de terminal label.
 function terminalLabel(tab: TerminalTab): string {
   if (tab.shell === 'shell') {
     return `Terminal ${tab.ordinal}`
@@ -37,6 +39,7 @@ function terminalLabel(tab: TerminalTab): string {
   return tab.ordinal > 1 ? `${tab.shell} ${tab.ordinal}` : tab.shell
 }
 
+// Implémente la logique de status label.
 function statusLabel(status: TerminalStatus): string {
   switch (status) {
     case 'starting':
@@ -59,6 +62,7 @@ interface TerminalSessionViewProps {
   onRestart: (id: string) => void
 }
 
+// Rend le composant TerminalSessionView avec son interface et ses interactions.
 function TerminalSessionView({
   session,
   active,
@@ -83,6 +87,7 @@ function TerminalSessionView({
       return
     }
 
+// Ferme menu.
     const closeMenu = (event: globalThis.MouseEvent): void => {
       if (menuRef.current?.contains(event.target as Node)) {
         return
@@ -90,6 +95,7 @@ function TerminalSessionView({
       setContextMenu(null)
     }
 
+// Ferme on escape.
     const closeOnEscape = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') {
         setContextMenu(null)
@@ -229,6 +235,7 @@ function TerminalSessionView({
       return true
     })
 
+// Implémente la logique de fit.
     const fit = (): void => {
       if (disposed) {
         return
@@ -415,6 +422,7 @@ function TerminalSessionView({
     }
   }, [active])
 
+// Gère l’action ou l’événement correspondant à handle context menu.
   const handleContextMenu = (event: ReactMouseEvent<HTMLDivElement>): void => {
     event.preventDefault()
     const term = terminalRef.current
@@ -425,6 +433,7 @@ function TerminalSessionView({
     })
   }
 
+// Implémente la logique de copy selection.
   const copySelection = (): void => {
     const term = terminalRef.current
     if (term) {
@@ -439,6 +448,7 @@ function TerminalSessionView({
     setContextMenu(null)
   }
 
+// Implémente la logique de paste clipboard.
   const pasteClipboard = (): void => {
     const term = terminalRef.current
     if (term) {
@@ -457,6 +467,7 @@ function TerminalSessionView({
     setContextMenu(null)
   }
 
+// Efface terminal.
   const clearTerminal = (): void => {
     terminalRef.current?.clear()
     terminalRef.current?.focus()
@@ -529,6 +540,7 @@ function TerminalSessionView({
   )
 }
 
+// Rend le composant TerminalView avec son interface et ses interactions.
 export function TerminalView({ active }: { active: boolean }): React.JSX.Element {
   const [sessions, setSessions] = useState<TerminalTab[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
@@ -570,6 +582,7 @@ export function TerminalView({ active }: { active: boolean }): React.JSX.Element
     []
   )
 
+// Construit session.
   const createSession = (initialCommand: string | null = null): void => {
     if (sessions.length >= MAX_TERMINALS) {
       return
@@ -596,6 +609,7 @@ export function TerminalView({ active }: { active: boolean }): React.JSX.Element
     setActiveSessionId(id)
   }
 
+// Implémente la logique de launch gole.
   const launchGole = async (): Promise<void> => {
     if (sessions.length >= MAX_TERMINALS || goleLaunching) {
       return
@@ -621,6 +635,7 @@ export function TerminalView({ active }: { active: boolean }): React.JSX.Element
     }
   }, [active])
 
+// Ferme session.
   const closeSession = (id: string): void => {
     const index = sessions.findIndex((session) => session.id === id)
     if (index === -1) {
@@ -638,6 +653,7 @@ export function TerminalView({ active }: { active: boolean }): React.JSX.Element
     })
   }
 
+// Implémente la logique de restart session.
   const restartSession = (id: string): void => {
     const session = sessions.find((candidate) => candidate.id === id)
     if (!session) {

@@ -7,6 +7,7 @@ import { LspManager } from '../src/main/lsp'
 import { listTasks } from '../src/main/tasks'
 import { initializeCompiledWorkspaceTemplates } from '../src/main/workspaceTemplates'
 
+// Crée un workspace temporaire et inscrit son nettoyage dans le cycle de vie du test.
 async function createWorkspace(context: {
   after: (callback: () => void | Promise<void>) => void
 }): Promise<string> {
@@ -15,12 +16,14 @@ async function createWorkspace(context: {
   return root
 }
 
+// Écrit une configuration de tâches dans le dossier .cami du workspace de test.
 async function writeTaskConfiguration(root: string, contents: string): Promise<void> {
   const configDirectory = path.join(root, '.cami')
   await mkdir(configDirectory, { recursive: true })
   await writeFile(path.join(configDirectory, 'tasks.json'), contents, 'utf8')
 }
 
+// Vérifie qu’une configuration JSON invalide produit une erreur contextualisée.
 test('malformed task JSON reports the configuration file and parse error', async (context) => {
   const root = await createWorkspace(context)
   await writeTaskConfiguration(root, '{"tasks": [}')
@@ -28,6 +31,7 @@ test('malformed task JSON reports the configuration file and parse error', async
   await assert.rejects(listTasks(root), /JSON invalide dans « tasks\.json »/)
 })
 
+// Vérifie que le validateur signale la commande absente d’une tâche.
 test('task entries without a command report the missing required field', async (context) => {
   const root = await createWorkspace(context)
   await writeTaskConfiguration(root, JSON.stringify({ tasks: [{ label: 'Build' }] }))
@@ -35,6 +39,7 @@ test('task entries without a command report the missing required field', async (
   await assert.rejects(listTasks(root), /doit définir « command »/)
 })
 
+// Vérifie qu’une commande de tâche absente du PATH est signalée clairement.
 test('configured tasks report commands missing from PATH', async (context) => {
   const root = await createWorkspace(context)
   const command = 'cami-test-missing-executable-7f6a82'
@@ -48,6 +53,7 @@ test('configured tasks report commands missing from PATH', async (context) => {
   await assert.rejects(listTasks(root), new RegExp(`${command}.*introuvable dans PATH`))
 })
 
+// Vérifie qu’une configuration LSP invalide apparaît dans le résultat et dans la sortie.
 test('language server config errors are returned and written to the output event', async (context) => {
   const root = await createWorkspace(context)
   const configDirectory = path.join(root, '.cami')
@@ -79,6 +85,7 @@ test('language server config errors are returned and written to the output event
   )
 })
 
+// Vérifie qu’un exécutable LSP personnalisé introuvable est indiqué au workspace.
 test('language server config reports a missing custom executable', async (context) => {
   const root = await createWorkspace(context)
   const configDirectory = path.join(root, '.cami')
@@ -109,6 +116,7 @@ test('language server config reports a missing custom executable', async (contex
   assert.match(result.message, new RegExp(`${command}.*introuvable ou non exécutable`))
 })
 
+// Vérifie que l’initialisation ajoute les modèles manquants sans écraser les fichiers.
 test('compiled workspace templates create missing files without overwriting existing ones', async (context) => {
   const root = await createWorkspace(context)
   const configDirectory = path.join(root, '.cami')
@@ -127,6 +135,7 @@ test('compiled workspace templates create missing files without overwriting exis
   assert.ok(Array.isArray(languageConfig.servers))
 })
 
+// Vérifie que l’initialisation refuse un lien .cami pointant à l’extérieur du workspace.
 test('compiled workspace templates reject a .cami symlink to outside the workspace', async (context) => {
   const root = await createWorkspace(context)
   const parent = path.dirname(root)

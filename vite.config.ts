@@ -3,18 +3,20 @@ import { defineConfig, type Plugin } from 'vite'
 import electron from 'vite-plugin-electron/simple'
 
 /**
- * Injects the Content-Security-Policy directly into the HTML document.
- * Vite's development client needs inline scripts and a WebSocket connection,
- * while the packaged application receives a much stricter policy.
+ * Ajoute une Content-Security-Policy au document HTML.
+ * Le serveur de développement a besoin du WebSocket de Vite; l’application
+ * empaquetée applique une politique plus stricte.
  */
 function contentSecurityPolicy(): Plugin {
   let isDevelopment = false
 
   return {
     name: 'cami:content-security-policy',
+    // Adapte les directives au mode de compilation ou de développement de Vite.
     configResolved(config) {
       isDevelopment = config.command === 'serve'
     },
+    // Injecte la politique calculée dans l’en-tête du document HTML.
     transformIndexHtml() {
       const policy = isDevelopment
         ? [

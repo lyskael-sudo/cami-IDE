@@ -62,6 +62,7 @@ const COMPILED_LANGUAGE_SERVERS = `{
 }
 `
 
+/** Implémente l’opération « error Code ». */
 function errorCode(error: unknown): string | null {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return null
@@ -69,6 +70,7 @@ function errorCode(error: unknown): string | null {
   return typeof error.code === 'string' ? error.code : null
 }
 
+/** Implémente l’opération « ensure Configuration Directory ». */
 async function ensureConfigurationDirectory(root: string, directoryPath: string): Promise<string> {
   try {
     const stats = await fs.lstat(directoryPath)
@@ -85,6 +87,7 @@ async function ensureConfigurationDirectory(root: string, directoryPath: string)
   return resolveWorkspaceTarget(root, directoryPath, 'Dossier de configuration')
 }
 
+/** Implémente l’opération « initialize Compiled Workspace Templates ». */
 export async function initializeCompiledWorkspaceTemplates(
   root: string
 ): Promise<WorkspaceTemplateResult> {

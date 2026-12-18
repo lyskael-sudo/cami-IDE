@@ -1,0 +1,20 @@
+{
+  "id": "int",
+  "name": "Cami Intelligence",
+  "publisher": "cami",
+  "description": "Complétion contextuelle, analyse locale et suggestions avancées pour Cami.",
+  "version": "0.1.0",
+  "contributes": {
+    "commands": [
+      {
+        "id": "int.open-gole",
+        "title": "Ouvrir Cami Intelligence",
+        "action": "show-gole"
+      }
+    ],
+    "menus": [],
+    "panels": [],
+    "themes": [],
+    "languages": []
+  }
+}

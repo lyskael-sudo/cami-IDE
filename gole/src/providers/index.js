@@ -16,6 +16,11 @@ const REGISTRY = {
   venice   : VeniceProvider,
   mistral  : MistralProvider,
   'openai-compatible': OpenAICompatibleProvider,
+  openrouter: class OpenRouterProvider extends OpenAICompatibleProvider {
+    constructor() {
+      super('openrouter');
+    }
+  },
 };
 
 const VALID = Object.keys(REGISTRY);
@@ -25,6 +30,7 @@ const VALID = Object.keys(REGISTRY);
  * @param {string} name  case-insensitive, defaults to 'deepseek'
  * @returns {AIProviderAdapter}
  */
+// Sélectionne l’implémentation du fournisseur IA demandé.
 function getAIProvider(name) {
   if (!name) name = 'deepseek';
   const key = String(name).toLowerCase().trim();

@@ -2,6 +2,7 @@ import { FilePlus2, FolderPlus, LoaderCircle, Pencil, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useEditorStore } from '../store/editorStore'
 
+// Rend le composant FileDialog avec son interface et ses interactions.
 export function FileDialog(): React.JSX.Element | null {
   const fileDialog = useEditorStore((state) => state.fileDialog)
   const closeFileDialog = useEditorStore((state) => state.closeFileDialog)

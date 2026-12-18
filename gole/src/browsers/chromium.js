@@ -4,7 +4,9 @@
 const BrowserAdapter = require('./base');
 
 class ChromiumAdapter extends BrowserAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() { super('chromium'); }
+  // Expose le type Playwright associé à cette implémentation.
   get playwrightType() { return 'chromium'; }
 }
 

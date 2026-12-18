@@ -3,11 +3,13 @@ import type { WorkspaceTrustDecision } from './workspaceTrust'
 export type WorkspaceTrustStatus = WorkspaceTrustDecision | 'untrusted'
 
 export class WorkspaceAccessGate {
+  /** Initialise une instance et ses dépendances. */
   constructor(
     private readonly getRoot: () => string | null,
     private readonly getTrustStatus: () => WorkspaceTrustStatus
   ) {}
 
+  /** Implémente l’opération « require Workspace ». */
   requireWorkspace(): string {
     const root = this.getRoot()
     if (!root) {
@@ -16,6 +18,7 @@ export class WorkspaceAccessGate {
     return root
   }
 
+  /** Implémente l’opération « require Trusted Workspace ». */
   requireTrustedWorkspace(): string {
     const root = this.requireWorkspace()
     if (this.getTrustStatus() !== 'trusted') {
@@ -28,6 +31,7 @@ export class WorkspaceAccessGate {
     return root
   }
 
+  /** Implémente l’opération « require Writable Workspace ». */
   requireWritableWorkspace(): string {
     const root = this.requireWorkspace()
     if (this.getTrustStatus() !== 'trusted') {
@@ -36,6 +40,7 @@ export class WorkspaceAccessGate {
     return root
   }
 
+  /** Exécute Trusted. */
   runTrusted<T>(action: (root: string) => T): T {
     return action(this.requireTrustedWorkspace())
   }

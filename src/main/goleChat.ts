@@ -46,8 +46,10 @@ export class GoleChatManager {
   private ready = false
   private workerReportedError = false
   private pendingPrompts: PendingPrompt[] = []
+  private pendingToolApprovals = new Set<string>()
   private ownerDestroyedListener: (() => void) | null = null
 
+  /** Envoie send. */
   send(
     window: BrowserWindow,
     workspacePath: string,
@@ -63,7 +65,11 @@ export class GoleChatManager {
     }
 
     const owner = window.webContents
-    const openaiConfigSignature = JSON.stringify(preferences.openaiCompatible ?? null)
+    const openaiConfigSignature = JSON.stringify(
+      preferences.ai === 'openrouter'
+        ? preferences.openrouter ?? null
+        : preferences.openaiCompatible ?? null
+    )
     if (
       this.child &&
       (this.owner !== owner ||
@@ -99,14 +105,52 @@ export class GoleChatManager {
     this.flushPrompts()
   }
 
+  /** Arrête stop. */
   stop(owner: WebContents): void {
     if (this.owner !== owner || !this.child?.connected) {
       return
     }
 
+    for (const approvalId of this.pendingToolApprovals) {
+      this.resolveToolApproval(owner, approvalId, false)
+    }
     this.child.send({ type: 'stop' })
   }
 
+  /** Démarre une nouvelle conversation sans modifier les préférences de Gole. */
+  newSession(owner: WebContents): void {
+    if (this.owner && this.owner !== owner) {
+      throw new Error('Cette session Gole appartient à une autre fenêtre.')
+    }
+    if (!this.child?.connected) {
+      if (!owner.isDestroyed()) {
+        owner.send('gole-chat:event', { type: 'session-reset' } satisfies GoleChatEvent)
+      }
+      return
+    }
+    this.child.send({ type: 'new-session' }, (error) => {
+      if (error) {
+        this.emit({ type: 'session-reset-error', message: error.message })
+      }
+    })
+  }
+
+  /** Transmet à Gole la décision de l’utilisateur pour une action en attente. */
+  resolveToolApproval(owner: WebContents, approvalId: unknown, approved: unknown): boolean {
+    if (
+      this.owner !== owner ||
+      typeof approvalId !== 'string' ||
+      typeof approved !== 'boolean' ||
+      !this.pendingToolApprovals.delete(approvalId) ||
+      !this.child?.connected
+    ) {
+      return false
+    }
+    this.child.send({ type: 'tool-approval-response', approvalId, approved })
+    return true
+  }
+
+  /** Libère les ressources de dispose. */
   dispose(): void {
     const child = this.child
     const ownerWindow = this.ownerWindow
@@ -128,6 +172,7 @@ export class GoleChatManager {
     this.ready = false
     this.workerReportedError = false
     this.pendingPrompts = []
+    this.pendingToolApprovals.clear()
 
     if (ownerWindow && !ownerWindow.isDestroyed() && restoreBounds) {
       ownerWindow.setBounds(restoreBounds)
@@ -154,6 +199,7 @@ export class GoleChatManager {
     timeout.unref()
   }
 
+  /** Démarre start. */
   private start(
     window: BrowserWindow,
     workspacePath: string,
@@ -178,10 +224,14 @@ export class GoleChatManager {
       CAMI_GOLE_BROWSER: preferences.browser,
       CAMI_GOLE_AI: preferences.ai
     }
-    if (preferences.openaiCompatible) {
-      childEnv.CAMI_GOLE_OPENAI_BASE_URL = preferences.openaiCompatible.baseUrl
-      childEnv.CAMI_GOLE_OPENAI_API_KEY = preferences.openaiCompatible.apiKey
-      childEnv.CAMI_GOLE_OPENAI_MODEL = preferences.openaiCompatible.model
+    const apiPreferences =
+      preferences.ai === 'openrouter'
+        ? preferences.openrouter
+        : preferences.openaiCompatible
+    if (apiPreferences) {
+      childEnv.CAMI_GOLE_OPENAI_BASE_URL = apiPreferences.baseUrl
+      childEnv.CAMI_GOLE_OPENAI_API_KEY = apiPreferences.apiKey
+      childEnv.CAMI_GOLE_OPENAI_MODEL = apiPreferences.model
     } else {
       delete childEnv.CAMI_GOLE_OPENAI_BASE_URL
       delete childEnv.CAMI_GOLE_OPENAI_API_KEY
@@ -226,7 +276,11 @@ export class GoleChatManager {
     this.goleHome = goleHome
     this.browser = preferences.browser
     this.ai = preferences.ai
-    this.openaiConfigSignature = JSON.stringify(preferences.openaiCompatible ?? null)
+    this.openaiConfigSignature = JSON.stringify(
+      preferences.ai === 'openrouter'
+        ? preferences.openrouter ?? null
+        : preferences.openaiCompatible ?? null
+    )
     this.ready = false
     this.ownerDestroyedListener = () => this.dispose()
     owner.once('destroyed', this.ownerDestroyedListener)
@@ -271,9 +325,40 @@ export class GoleChatManager {
     })
   }
 
+  /** Traite handle Message. */
   private handleMessage(message: WorkerMessage): void {
-    if (message.type === 'state' && message.state === 'ready') {
-      this.ready = true
+    if (message.type === 'tool-approval-expired' && typeof message.approvalId === 'string') {
+      this.pendingToolApprovals.delete(message.approvalId)
+      this.emit({ type: 'tool-approval-expired', approvalId: message.approvalId })
+      return
+    }
+    if (message.type === 'tool-approval-request') {
+      if (
+        typeof message.approvalId !== 'string' ||
+        message.approvalId.length > 128 ||
+        typeof message.name !== 'string' ||
+        !message.args ||
+        typeof message.args !== 'object' ||
+        Array.isArray(message.args)
+      ) {
+        this.emit({
+          type: 'error',
+          requestId: null,
+          message: 'Gole a envoyé une demande d’approbation invalide.'
+        })
+        return
+      }
+      this.pendingToolApprovals.add(message.approvalId)
+      this.emit({
+        type: 'tool-approval-needed',
+        approvalId: message.approvalId,
+        name: message.name,
+        args: message.args as Record<string, unknown>
+      })
+      return
+    }
+    if (message.type === 'state') {
+      this.ready = message.state === 'ready'
     }
     if (message.type === 'error') {
       this.workerReportedError = true
@@ -284,6 +369,7 @@ export class GoleChatManager {
     }
   }
 
+  /** Implémente l’opération « flush Prompts ». */
   private flushPrompts(): void {
     if (!this.ready || !this.child?.connected) {
       return
@@ -297,6 +383,7 @@ export class GoleChatManager {
     }
   }
 
+  /** Implémente l’opération « emit ». */
   private emit(event: GoleChatEvent): void {
     const owner = this.owner
     if (owner && !owner.isDestroyed()) {
@@ -304,6 +391,7 @@ export class GoleChatManager {
     }
   }
 
+  /** Implémente l’opération « detach Owner Listener ». */
   private detachOwnerListener(): void {
     if (this.owner && this.ownerDestroyedListener) {
       this.owner.removeListener('destroyed', this.ownerDestroyedListener)

@@ -67,6 +67,7 @@ const MAX_CONSOLE_ENTRIES = 2_000
 const MAX_CONSOLE_CHARACTERS = 600_000
 let nextConsoleId = 1
 
+// Implémente la logique de trim console.
 function trimConsole(entries: DebugConsoleEntry[]): DebugConsoleEntry[] {
   let total = entries.reduce((sum, entry) => sum + entry.text.length, 0)
   let start = 0
@@ -80,10 +81,12 @@ function trimConsole(entries: DebugConsoleEntry[]): DebugConsoleEntry[] {
   return start > 0 ? entries.slice(start) : entries
 }
 
+// Implémente la logique de breakpoint key.
 function breakpointKey(line: number, column?: number): string {
   return `${line}:${column ?? 1}`
 }
 
+// Convertit ou normalise les données sous forme attendue pour breakpoint list.
 function normalizeBreakpointList(
   breakpoints: DebugBreakpointInput[]
 ): DebugBreakpointInput[] {
@@ -111,6 +114,7 @@ function normalizeBreakpointList(
     )
 }
 
+// Implémente la logique de all breakpoint files.
 function allBreakpointFiles(state: DebugState): DebugBreakpointFile[] {
   return Object.entries(state.breakpoints)
     .map(([path, breakpoints]) => ({
@@ -120,6 +124,7 @@ function allBreakpointFiles(state: DebugState): DebugBreakpointFile[] {
     .filter((file) => file.breakpoints.length > 0)
 }
 
+// Met à jour verified for.
 function updateVerifiedFor(
   current: Record<string, Record<string, boolean>>,
   breakpoints: DebugVerifiedBreakpoint[]
@@ -133,6 +138,7 @@ function updateVerifiedFor(
   return next
 }
 
+// Implémente la logique de event state message.
 function eventStateMessage(event: Extract<DebugEvent, { type: 'state' }>): string {
   if (event.message) {
     return event.message
@@ -174,6 +180,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
   consoleEntries: [],
   error: null,
 
+// Retourne ou charge les données nécessaires à configurations.
   loadConfigurations: async () => {
     if (!useEditorStore.getState().workspace) {
       set({
@@ -207,6 +214,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Inverse breakpoint.
   toggleBreakpoint: (filePath, line, _column = 1) => {
     if (!Number.isInteger(line) || line < 1) {
       return
@@ -236,6 +244,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Supprime breakpoint.
   removeBreakpoint: (filePath, line) => {
     const current = get().breakpoints[filePath] ?? []
     const breakpoints = current.filter((breakpoint) => breakpoint.line !== line)
@@ -252,6 +261,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Efface breakpoints.
   clearBreakpoints: (filePath) => {
     if (filePath) {
       set((state) => ({
@@ -275,6 +285,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Démarre configuration.
   startConfiguration: async (configurationId) => {
     set({ error: null, message: 'Démarrage du débogage…' })
     useEditorStore.getState().setSidebarView('debug')
@@ -298,6 +309,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Démarre active file.
   startActiveFile: async () => {
     const state = useEditorStore.getState()
     const filePath = state.activeFilePath
@@ -337,6 +349,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de stop.
   stop: async () => {
     try {
       await window.electronAPI.debug.stop()
@@ -348,6 +361,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de continue.
   continue: async () => {
     try {
       await window.electronAPI.debug.continue()
@@ -361,6 +375,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de pause.
   pause: async () => {
     try {
       await window.electronAPI.debug.pause()
@@ -372,6 +387,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de next.
   next: async () => {
     try {
       await window.electronAPI.debug.next()
@@ -385,6 +401,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de step in.
   stepIn: async () => {
     try {
       await window.electronAPI.debug.stepIn()
@@ -398,6 +415,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de step out.
   stepOut: async () => {
     try {
       await window.electronAPI.debug.stepOut()
@@ -411,6 +429,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Retourne ou charge les données nécessaires à frames.
   loadFrames: async () => {
     if (get().state !== 'paused') {
       return
@@ -447,6 +466,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de select frame.
   selectFrame: async (frameId) => {
     set({ selectedFrameId: frameId, scopesLoading: true, scopes: [] })
     try {
@@ -479,6 +499,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de evaluate.
   evaluate: async (expression, frameId = null) => {
     const trimmed = expression.trim()
     if (!trimmed) {
@@ -501,6 +522,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }
   },
 
+// Implémente la logique de append console.
   appendConsole: (category, text) => {
     if (!text) {
       return
@@ -518,10 +540,12 @@ export const useDebugStore = create<DebugState>((set, get) => ({
     }))
   },
 
+// Efface console.
   clearConsole: () => {
     set({ consoleEntries: [] })
   },
 
+// Implémente la logique de reset.
   reset: () => {
     set({
       state: 'idle',
@@ -543,6 +567,7 @@ export const useDebugStore = create<DebugState>((set, get) => ({
   }
 }))
 
+// Implémente la logique de install debug event bridge.
 export function installDebugEventBridge(): () => void {
   return window.electronAPI.debug.onEvent((event) => {
     const store = useDebugStore.getState()
@@ -618,6 +643,7 @@ export function installDebugEventBridge(): () => void {
   })
 }
 
+// Implémente la logique de current breakpoint files.
 export function currentBreakpointFiles(): DebugBreakpointFile[] {
   return allBreakpointFiles(useDebugStore.getState())
 }

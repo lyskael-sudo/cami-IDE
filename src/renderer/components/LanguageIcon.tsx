@@ -38,6 +38,7 @@ const LANGUAGE_BRANDS: Record<string, LanguageBrand> = {
   yaml: { icon: yamlIcon, color: '#CB171E' }
 }
 
+// Rend le composant LanguageIcon avec son interface et ses interactions.
 export function LanguageIcon({
   filePath,
   size = 15

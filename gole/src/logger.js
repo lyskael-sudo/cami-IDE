@@ -6,6 +6,7 @@ const { AsyncLocalStorage }        = require('async_hooks');
 
 // Which subagent (if any) is logging right now — carried across awaits, concurrency-safe.
 const ctxStore = new AsyncLocalStorage();
+// Applique une mise en forme colorée au texte.
 function tag() {
   const ctx = ctxStore.getStore();
   return ctx ? `${A.dim}[sub ${ctx.index}/${ctx.total}]${A.reset} ` : '';
@@ -27,10 +28,13 @@ const A = {
   lcyan   : '\x1b[96m',
 };
 
+// Colorise une chaîne pour l’affichage terminal.
 const c  = (code, text) => `${A[code]}${text}${A.reset}`;
+// Exécute une mise en forme puis restitue sa sortie.
 const cb = (code, text) => `${A.bold}${A[code]}${text}${A.reset}`;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+// Raccourcit une chaîne pour tenir dans l’affichage.
 function truncDisplay(str, max = 400) {
   if (!str) return '';
   const s = String(str);
@@ -43,6 +47,7 @@ const BG_CODE = '\x1b[48;5;238m\x1b[38;5;223m';
 const BG_BLOCK = '\x1b[48;5;235m';
 
 /** Visible terminal width (ANSI stripped, emoji = 2 cells) */
+// Calcule la largeur visible d’un texte ANSI.
 function vlen(str) {
   let n = 0;
   for (const ch of stripVTControlCharacters(String(str))) {
@@ -53,13 +58,16 @@ function vlen(str) {
 }
 
 /** Inline markup → ANSI. Styles are applied per word so wrapping never splits one. */
+// Place plusieurs contenus sur une ligne compacte.
 function inline(text) {
+  // Applique une mise en forme mot par mot.
   const perWord = (t, open, close) => t.split(' ').map(w => (w ? open + w + close : w)).join(' ');
   return String(text)
     .replace(/`([^`]+)`/g, (_, t) => perWord(` ${t} `.replace(/ +/g, ' ').trim(), BG_CODE + '\u00a0', '\u00a0' + A.reset))
     .replace(/\*\*([^*]+)\*\*/g, (_, t) => perWord(t, A.bold, A.reset));
 }
 
+// Replie un texte en conservant les codes couleur.
 function wrapAnsi(str, width) {
   const out = [];
   let cur = '';
@@ -71,8 +79,11 @@ function wrapAnsi(str, width) {
   return out;
 }
 
+// Construit une représentation tabulaire terminal.
 function renderTable(rows) {
+  // Découpe une valeur selon les règles d’affichage.
   const split = r => r.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
+  // Reconnaît une ligne de séparation.
   const isSep = r => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(r);
   const header = split(rows[0]);
   const body   = rows.slice(1).filter(r => !isSep(r)).map(split);
@@ -87,6 +98,7 @@ function renderTable(rows) {
     widths[i]--;
   }
 
+  // Produit une ligne formatée.
   const line = (l, m, r) => c('gray', l + widths.map(w => '─'.repeat(w + 2)).join(m) + r);
   const out  = [line('┌', '┬', '┐')];
   cells.forEach((row, ri) => {
@@ -108,6 +120,7 @@ function renderTable(rows) {
 }
 
 /** Terminal markdown: headings with background, tables, code blocks, inline chips */
+// Convertit un contenu Markdown léger en texte terminal.
 function renderMarkdown(md) {
   const lines = String(md).split('\n');
   const out   = [];
@@ -148,6 +161,7 @@ function renderMarkdown(md) {
 
 // ── Public logger API ─────────────────────────────────────────────────────────
 const logger = {
+  // Affiche une bannière principale.
   banner() {
     console.log(`
 ${c('cyan','╔══════════════════════════════════════════════════════╗')}
@@ -157,39 +171,50 @@ ${c('cyan','╚═════════════════════�
 `);
   },
 
+  // Affiche un titre de section.
   header(msg) {
     console.log(`\n${c('blue','▍')} ${tag()}${c('white', msg)}\n`);
   },
 
+  // Affiche une information informative.
   info(msg)    { console.log(`${c('lblue','  ℹ ')} ${tag()}${msg}`); },
+  // Affiche une confirmation positive.
   success(msg) { console.log(`${c('lgreen','  ✓ ')} ${tag()}${c('lgreen', msg)}`); },
+  // Affiche un avertissement.
   warn(msg)    { console.log(`${c('lyellow','  ⚠ ')} ${tag()}${c('lyellow', msg)}`); },
+  // Affiche une erreur.
   error(msg)   { console.log(`${c('lred','  ✗ ')} ${tag()}${c('lred', msg)}`); },
+  // Affiche un contenu atténué.
   dim(msg)     { console.log(`${A.dim}    ${tag()}${msg}${A.reset}`); },
 
   /** Spinner-style line (overwrites itself with \r) — off under a subagent, they'd fight over one line */
+  // Affiche l’état de réflexion de l’assistant.
   thinking(msg) {
     if (ctxStore.getStore()) return;
     process.stdout.write(`  ${c('cyan','⟳')} ${c('gray', msg)}\r`);
   },
 
   /** Run fn with every log line it (transitively) emits tagged `[sub i/n]` */
+  // Ajoute le contexte courant à une sortie formatée.
   withContext(ctx, fn) {
     return ctxStore.run(ctx, fn);
   },
 
   /** Clear the current line */
+  // Efface la ligne courante du terminal.
   clearLine() {
     process.stdout.write(`\r${' '.repeat(80)}\r`);
   },
 
   // ── Tool call display ───────────────────────────────────────────────────────
   /** Model's commentary before a tool call */
+  // Affiche une étape de raisonnement.
   thought(msg) {
     const text = msg.length > 1500 ? msg.slice(0, 1500) + '…' : msg;
     console.log('\n' + renderMarkdown(text).split('\n').map(l => `${c('gray', '▏')} ${l}`).join('\n'));
   },
 
+  // Affiche l’invocation d’un outil.
   toolCall(name, args = {}) {
     const keys = ['path', 'command', 'url', 'query', 'pattern', 'file'];
     const key  = keys.find(k => typeof args[k] === 'string') || Object.keys(args).find(k => typeof args[k] === 'string');
@@ -204,6 +229,7 @@ ${c('cyan','╚═════════════════════�
     console.log(`\n${c('lmagenta','●')} ${tag()}${name}${c('gray', '(' + shown + ')')}${rest ? c('gray', '  ' + truncDisplay(rest, 60)) : ''}`);
   },
 
+  // Affiche le résultat d’un outil.
   toolResult(result, isError = false) {
     const lines = String(result).split('\n');
     const color = isError ? 'lred' : 'gray';
@@ -216,6 +242,7 @@ ${c('cyan','╚═════════════════════�
   },
 
   // ── Final agent output ──────────────────────────────────────────────────────
+  // Affiche la réponse finale.
   finalOutput(msg) {
     console.log(`\n${c('lgreen','●')} ${c('lgreen','Done')}\n`);
     console.log(renderMarkdown(msg).split('\n').map(l => '  ' + l).join('\n'));
@@ -223,6 +250,7 @@ ${c('cyan','╚═════════════════════�
   },
 
   // ── Iteration marker ────────────────────────────────────────────────────────
+  // Affiche la progression d’une itération.
   iteration(n, max) {
     console.log(`\n${c('gray', `· step ${n}/${max}`)} ${tag()}`);
   },

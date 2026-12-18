@@ -136,25 +136,6 @@
   gap: 16px;
 }
 
-.welcome-workspace {
-  border-radius: var(--radius-md);
-  border-color: var(--border);
-  background: var(--bg-elevated);
-}
-
-.welcome-shortcut {
-  border-radius: var(--radius-sm);
-  transition: var(--transition);
-}
-
-.welcome-shortcut:hover {
-  background: var(--bg-hover);
-}
-
-.welcome-open-button {
-  border-radius: var(--radius-md);
-}
-
 .gole-chat-entry.is-user {
   border-radius: var(--radius-md) var(--radius-md) 4px var(--radius-md);
   background: var(--accent-surface);
@@ -265,13 +246,7 @@
   transition: var(--transition);
 }
 
-.command-palette-input,
-.command-palette-item,
 .file-dialog .secondary-button,
 .file-dialog .primary-button {
   border-radius: var(--radius-sm);
-}
-
-.command-palette-item {
-  transition: background-color 0.12s var(--ease);
 }

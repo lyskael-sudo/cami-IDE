@@ -7,8 +7,10 @@ const logger                = require('./logger');
 const { RateLimiter }      = require('./rateLimiter');
 
 class SubagentPool {
-  constructor(mainBrowser) {
+  // Initialise une nouvelle instance et ses dépendances.
+  constructor(mainBrowser, requestToolApproval) {
     this.mainBrowser = mainBrowser;
+    this.requestToolApproval = requestToolApproval;
     // Shared by the main tab too, once subagents are in play — same account either way.
     this.mainBrowser.rateLimiter = this.mainBrowser.rateLimiter || new RateLimiter(config.SUBAGENT_RATE);
   }
@@ -18,19 +20,24 @@ class SubagentPool {
    * (same login/cookies). Returns the subagent's final plain-text answer.
    * `signal` (the main task's) aborting stops this subagent too — Esc / /stop.
    */
+  // Crée un sous-agent distinct pour une tâche donnée.
   async spawn(task, index, total, signal) {
     if (signal?.aborted) throw new Error('Stopped before start.');
     const tab = await this.mainBrowser.openTab();
 
     // Required late (not at top) to dodge the agent.js <-> subagents.js circular require.
     const DeepSeekAgent = require('./agent');
-    const worker = new DeepSeekAgent({ subagentInfo: { index: index + 1, total } });
+    const worker = new DeepSeekAgent({
+      subagentInfo: { index: index + 1, total },
+      requestToolApproval: this.requestToolApproval
+    });
     worker.browser = tab; // skip init(): no new persistent context, just this tab
     // ponytail: browser_* web-research tools stay bound to the main tab (the `web`
     // module is a process-wide singleton) — a subagent calling them acts on the main
     // tab, not its own. Fine for coding tasks; give subagents their own web binding
     // if that gap ever actually bites.
 
+    // Réagit à l’annulation demandée du processus.
     const onAbort = () => worker.stop();
     signal?.addEventListener('abort', onAbort, { once: true });
     try {

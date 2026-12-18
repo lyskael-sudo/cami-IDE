@@ -6,6 +6,7 @@ import {
   useLanguageDocumentSync
 } from './languageServices'
 
+// Rend le composant WorkspaceLanguageServices avec son interface et ses interactions.
 export function WorkspaceLanguageServices(): null {
   useLanguageDocumentSync()
   useActiveDocumentSymbols()

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import type { GitDiffData } from '../../preload'
 import { useEditorStore } from '../store/editorStore'
 
+// Implémente la logique de language for file.
 function languageForFile(filePath: string): string {
   const name = filePath.split(/[\\/]/).pop()?.toLocaleLowerCase() ?? ''
   const extension = name.includes('.') ? `.${name.split('.').pop()}` : ''
@@ -19,6 +20,7 @@ function languageForFile(filePath: string): string {
   return 'plaintext'
 }
 
+// Rend le composant DiffEditor avec son interface et ses interactions.
 function DiffEditor({
   diff,
   fontSize
@@ -93,6 +95,7 @@ function DiffEditor({
   return <div ref={containerRef} className="git-diff-editor" />
 }
 
+// Rend le composant GitDiffView avec son interface et ses interactions.
 export function GitDiffView(): React.JSX.Element | null {
   const diff = useEditorStore((state) => state.gitDiff)
   const loading = useEditorStore((state) => state.gitDiffLoading)
@@ -103,6 +106,7 @@ export function GitDiffView(): React.JSX.Element | null {
     if (!diff && !loading) {
       return
     }
+// Gère l’action ou l’événement correspondant à handle key down.
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault()

@@ -46,20 +46,32 @@ interface DebugSessionCallbacks {
 
 interface DebugSession {
   readonly name: string
+  /** Démarre start. */
   start(breakpoints: NormalizedBreakpointFile[]): Promise<DebugVerifiedBreakpoint[]>
+  /** Arrête stop. */
   stop(): Promise<void>
+  /** Implémente l’opération « continue ». */
   continue(): Promise<void>
+  /** Interrompt pause. */
   pause(): Promise<void>
+  /** Implémente l’opération « next ». */
   next(): Promise<void>
+  /** Effectue l’action de débogage step In. */
   stepIn(): Promise<void>
+  /** Effectue l’action de débogage step Out. */
   stepOut(): Promise<void>
+  /** Définit Breakpoints. */
   setBreakpoints(
     filePath: string,
     breakpoints: NormalizedBreakpoint[]
   ): Promise<DebugVerifiedBreakpoint[]>
+  /** Obtient la pile d’exécution pour stack Trace. */
   stackTrace(): Promise<DebugStackFrame[]>
+  /** Obtient les portées pour scopes. */
   scopes(frameId: number): Promise<DebugScope[]>
+  /** Obtient les variables pour variables. */
   variables(reference: number): Promise<DebugVariable[]>
+  /** Évalue evaluate. */
   evaluate(expression: string, frameId: number | null): Promise<DebugEvaluateResult>
 }
 
@@ -173,6 +185,7 @@ interface DapMessage {
 
 type SendDebugEvent = (event: DebugEvent) => void
 
+/** Implémente l’opération « path Is Inside ». */
 function pathIsInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate)
   return (
@@ -181,12 +194,14 @@ function pathIsInside(root: string, candidate: string): boolean {
   )
 }
 
+/** Implémente l’opération « as Record ». */
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
 }
 
+/** Lit String Array. */
 function readStringArray(value: unknown, maximum = 256): string[] {
   if (!Array.isArray(value)) {
     return []
@@ -199,6 +214,7 @@ function readStringArray(value: unknown, maximum = 256): string[] {
     .slice(0, maximum)
 }
 
+/** Lit String Record. */
 function readStringRecord(value: unknown): Record<string, string> {
   const record = asRecord(value)
   if (!record) {
@@ -220,10 +236,12 @@ function readStringRecord(value: unknown): Record<string, string> {
   return result
 }
 
+/** Implémente l’opération « truncate ». */
 function truncate(value: string, maximum = MAX_CONSOLE_TEXT): string {
   return value.length > maximum ? `${value.slice(0, maximum)}…` : value
 }
 
+/** Développe expand Launch String. */
 function expandLaunchString(
   value: string,
   root: string,
@@ -264,6 +282,7 @@ function expandLaunchString(
   })
 }
 
+/** Développe expand Launch Value. */
 function expandLaunchValue(
   value: unknown,
   root: string,
@@ -290,6 +309,7 @@ function expandLaunchValue(
   return value
 }
 
+/** Normalise Breakpoints. */
 function normalizeBreakpoints(
   root: string,
   files: DebugBreakpointFile[]
@@ -340,6 +360,7 @@ function normalizeBreakpoints(
   return normalized
 }
 
+/** Résout Source Path. */
 function resolveSourcePath(root: string, url: string | undefined): string | null {
   if (!url) {
     return null
@@ -360,6 +381,7 @@ function resolveSourcePath(root: string, url: string | undefined): string | null
   }
 }
 
+/** Implémente l’opération « relative Path Of ». */
 function relativePathOf(root: string, filePath: string | null): string | null {
   if (!filePath) {
     return null
@@ -367,6 +389,7 @@ function relativePathOf(root: string, filePath: string | null): string | null {
   return path.relative(root, filePath).split(path.sep).join('/')
 }
 
+/** Implémente l’opération « frame Location ». */
 function frameLocation(
   frame: CdpCallFrame,
   root: string,
@@ -386,6 +409,7 @@ function frameLocation(
   }
 }
 
+/** Implémente l’opération « format Remote Object ». */
 function formatRemoteObject(value: CdpRemoteObject | undefined): string {
   if (!value) {
     return 'undefined'
@@ -448,6 +472,7 @@ class CdpClient {
   onEvent: ((method: string, params: unknown) => void) | null = null
   onClose: (() => void) | null = null
 
+  /** Initialise une instance et ses dépendances. */
   private constructor(socket: WebSocket) {
     this.socket = socket
     socket.addEventListener('message', (event) => {
@@ -463,6 +488,7 @@ class CdpClient {
     })
   }
 
+  /** Établit la connexion pour connect. */
   static connect(url: string): Promise<CdpClient> {
     return new Promise((resolve, reject) => {
       let socket: WebSocket
@@ -494,6 +520,7 @@ class CdpClient {
     })
   }
 
+  /** Envoie une requête pour request. */
   request<T = unknown>(
     method: string,
     params: Record<string, unknown> = {},
@@ -525,6 +552,7 @@ class CdpClient {
     })
   }
 
+  /** Ferme close. */
   close(): void {
     if (this.closed) {
       return
@@ -538,6 +566,7 @@ class CdpClient {
     this.rejectAll(new Error('La session de débogage est terminée.'))
   }
 
+  /** Implémente l’opération « reject All ». */
   private rejectAll(error: Error): void {
     for (const request of this.pending.values()) {
       clearTimeout(request.timer)
@@ -546,6 +575,7 @@ class CdpClient {
     this.pending.clear()
   }
 
+  /** Traite handle Message. */
   private handleMessage(data: unknown): void {
     const text =
       typeof data === 'string'
@@ -620,6 +650,7 @@ class NodeInspectorSession implements DebugSession {
   private resolveDebuggerUrl: ((url: string) => void) | null = null
   private rejectDebuggerUrl: ((error: Error) => void) | null = null
 
+  /** Initialise une instance et ses dépendances. */
   private constructor(
     root: string,
     config: DebugConfiguration,
@@ -711,6 +742,7 @@ class NodeInspectorSession implements DebugSession {
     })
   }
 
+  /** Crée create. */
   static async create(
     root: string,
     config: DebugConfiguration,
@@ -721,6 +753,7 @@ class NodeInspectorSession implements DebugSession {
     return session
   }
 
+  /** Traite handle Stderr. */
   private handleStderr(text: string): void {
     this.stderrBuffer += text
     const lines = this.stderrBuffer.split(/\r?\n/)
@@ -746,6 +779,7 @@ class NodeInspectorSession implements DebugSession {
     }
   }
 
+  /** Implémente l’opération « detach After Completion ». */
   private detachAfterCompletion(): void {
     if (this.stopped || this.ended) {
       return
@@ -755,6 +789,7 @@ class NodeInspectorSession implements DebugSession {
     cdp?.close()
   }
 
+  /** Établit la connexion pour connect To Debugger. */
   private async connectToDebugger(): Promise<void> {
     let debuggerUrl: string
     try {
@@ -786,6 +821,7 @@ class NodeInspectorSession implements DebugSession {
     }
   }
 
+  /** Démarre start. */
   async start(breakpoints: NormalizedBreakpointFile[]): Promise<DebugVerifiedBreakpoint[]> {
     const cdp = this.cdp
     if (!cdp) {
@@ -809,6 +845,7 @@ class NodeInspectorSession implements DebugSession {
     }
   }
 
+  /** Implémente l’opération « apply All Breakpoints ». */
   private async applyAllBreakpoints(
     files: NormalizedBreakpointFile[]
   ): Promise<DebugVerifiedBreakpoint[]> {
@@ -819,6 +856,7 @@ class NodeInspectorSession implements DebugSession {
     return results
   }
 
+  /** Implémente l’opération « apply Breakpoints For File ». */
   private async applyBreakpointsForFile(
     filePath: string,
     breakpoints: NormalizedBreakpoint[]
@@ -881,6 +919,7 @@ class NodeInspectorSession implements DebugSession {
     return results
   }
 
+  /** Définit Breakpoints. */
   async setBreakpoints(
     filePath: string,
     breakpoints: NormalizedBreakpoint[]
@@ -890,26 +929,32 @@ class NodeInspectorSession implements DebugSession {
     return results
   }
 
+  /** Implémente l’opération « continue ». */
   async continue(): Promise<void> {
     await this.cdp?.request('Debugger.resume')
   }
 
+  /** Interrompt pause. */
   async pause(): Promise<void> {
     await this.cdp?.request('Debugger.pause')
   }
 
+  /** Implémente l’opération « next ». */
   async next(): Promise<void> {
     await this.cdp?.request('Debugger.stepOver')
   }
 
+  /** Effectue l’action de débogage step In. */
   async stepIn(): Promise<void> {
     await this.cdp?.request('Debugger.stepInto')
   }
 
+  /** Effectue l’action de débogage step Out. */
   async stepOut(): Promise<void> {
     await this.cdp?.request('Debugger.stepOut')
   }
 
+  /** Obtient la pile d’exécution pour stack Trace. */
   async stackTrace(): Promise<DebugStackFrame[]> {
     return this.callFrames.slice(0, MAX_STACK_FRAMES).map((frame, index) => {
       const location = frameLocation(
@@ -928,6 +973,7 @@ class NodeInspectorSession implements DebugSession {
     })
   }
 
+  /** Obtient les portées pour scopes. */
   async scopes(frameId: number): Promise<DebugScope[]> {
     const frame = this.callFrames[frameId]
     if (!frame) {
@@ -960,6 +1006,7 @@ class NodeInspectorSession implements DebugSession {
     return scopes
   }
 
+  /** Obtient les variables pour variables. */
   async variables(reference: number): Promise<DebugVariable[]> {
     const cdp = this.cdp
     const objectId = this.variablesHandles.get(reference)
@@ -1009,6 +1056,7 @@ class NodeInspectorSession implements DebugSession {
     }
   }
 
+  /** Évalue evaluate. */
   async evaluate(expression: string, frameId: number | null): Promise<DebugEvaluateResult> {
     const cdp = this.cdp
     if (!cdp) {
@@ -1056,6 +1104,7 @@ class NodeInspectorSession implements DebugSession {
     }
   }
 
+  /** Implémente l’opération « allocate Handle ». */
   private allocateHandle(objectId: string): number {
     const reference = this.nextVariablesHandle
     this.nextVariablesHandle += 1
@@ -1063,6 +1112,7 @@ class NodeInspectorSession implements DebugSession {
     return reference
   }
 
+  /** Traite handle Event. */
   private handleEvent(method: string, params: unknown): void {
     if (method === 'Debugger.scriptParsed') {
       const payload = asRecord(params)
@@ -1132,6 +1182,7 @@ class NodeInspectorSession implements DebugSession {
     }
   }
 
+  /** Arrête stop. */
   async stop(): Promise<void> {
     if (this.stopped) {
       return
@@ -1146,6 +1197,7 @@ class NodeInspectorSession implements DebugSession {
     this.killChild()
   }
 
+  /** Implémente l’opération « force Stop ». */
   private forceStop(): void {
     this.stopped = true
     this.ended = true
@@ -1155,6 +1207,7 @@ class NodeInspectorSession implements DebugSession {
     this.killChild()
   }
 
+  /** Implémente l’opération « kill Child ». */
   private killChild(): void {
     const pid = this.child.pid
     if (!pid) {
@@ -1195,6 +1248,7 @@ class NodeInspectorSession implements DebugSession {
     timer.unref()
   }
 
+  /** Implémente l’opération « emit Terminated ». */
   private emitTerminated(exitCode: number | null): void {
     if (this.ended && this.stopped) {
       return
@@ -1225,6 +1279,7 @@ class DapClient {
   onConsole: ((category: 'stderr' | 'system', text: string) => void) | null = null
   private stderrBuffer = ''
 
+  /** Initialise une instance et ses dépendances. */
   constructor(command: string, args: string[], cwd: string, env: Record<string, string>) {
     this.child = spawn(command, args, {
       cwd,
@@ -1261,6 +1316,7 @@ class DapClient {
     })
   }
 
+  /** Envoie une requête pour request. */
   request<T = unknown>(
     command: string,
     args: Record<string, unknown> = {},
@@ -1297,6 +1353,7 @@ class DapClient {
     })
   }
 
+  /** Arrête stop. */
   stop(): void {
     if (this.closed) {
       return
@@ -1343,6 +1400,7 @@ class DapClient {
     timer.unref()
   }
 
+  /** Implémente l’opération « reject All ». */
   private rejectAll(error: Error): void {
     for (const request of this.pending.values()) {
       clearTimeout(request.timer)
@@ -1351,12 +1409,14 @@ class DapClient {
     this.pending.clear()
   }
 
+  /** Écrit write. */
   private write(message: Record<string, unknown>): void {
     const body = Buffer.from(JSON.stringify(message), 'utf8')
     const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii')
     this.child.stdin?.write(Buffer.concat([header, body]))
   }
 
+  /** Implémente l’opération « respond ». */
   private respond(request: DapMessage, body: Record<string, unknown>): void {
     this.write({
       seq: this.nextSequence++,
@@ -1368,6 +1428,7 @@ class DapClient {
     })
   }
 
+  /** Implémente l’opération « respond Error ». */
   private respondError(request: DapMessage, message: string): void {
     this.write({
       seq: this.nextSequence++,
@@ -1379,6 +1440,7 @@ class DapClient {
     })
   }
 
+  /** Implémente l’opération « receive ». */
   private receive(chunk: Buffer): void {
     this.bufferState.buffer = Buffer.concat([this.bufferState.buffer, chunk])
     if (this.bufferState.buffer.length > 32 * 1024 * 1024) {
@@ -1415,6 +1477,7 @@ class DapClient {
     }
   }
 
+  /** Traite handle Payload. */
   private handlePayload(payload: string): void {
     let parsed: unknown
     try {
@@ -1456,6 +1519,7 @@ class DapClient {
     }
   }
 
+  /** Traite handle Reverse Request. */
   private handleReverseRequest(request: DapMessage): void {
     if (request.command === 'runInTerminal') {
       this.respondError(request, 'Le terminal intégré DAP n’est pas pris en charge par cette configuration.')
@@ -1488,6 +1552,7 @@ class DapSession implements DebugSession {
   private lastExitCode: number | null = null
   private stopped = false
 
+  /** Initialise une instance et ses dépendances. */
   private constructor(
     root: string,
     config: DebugConfiguration,
@@ -1504,6 +1569,7 @@ class DapSession implements DebugSession {
     })
   }
 
+  /** Crée create. */
   static async create(
     root: string,
     config: DebugConfiguration,
@@ -1528,6 +1594,7 @@ class DapSession implements DebugSession {
     return session
   }
 
+  /** Implémente l’opération « initialize ». */
   private async initialize(): Promise<void> {
     const client = new DapClient(
       this.adapterCommand,
@@ -1605,6 +1672,7 @@ class DapSession implements DebugSession {
     }
   }
 
+  /** Démarre start. */
   async start(breakpoints: NormalizedBreakpointFile[]): Promise<DebugVerifiedBreakpoint[]> {
     const all: DebugVerifiedBreakpoint[] = []
     for (const file of breakpoints) {
@@ -1623,6 +1691,7 @@ class DapSession implements DebugSession {
     return all
   }
 
+  /** Définit Breakpoints. */
   async setBreakpoints(
     filePath: string,
     breakpoints: NormalizedBreakpoint[]
@@ -1659,6 +1728,7 @@ class DapSession implements DebugSession {
     return results
   }
 
+  /** Implémente l’opération « continue ». */
   async continue(): Promise<void> {
     const client = this.client
     if (!client) {
@@ -1670,6 +1740,7 @@ class DapSession implements DebugSession {
     })
   }
 
+  /** Interrompt pause. */
   async pause(): Promise<void> {
     const client = this.client
     if (!client) {
@@ -1678,6 +1749,7 @@ class DapSession implements DebugSession {
     await client.request('pause', { threadId: this.currentThreadId ?? 1 })
   }
 
+  /** Implémente l’opération « next ». */
   async next(): Promise<void> {
     const client = this.client
     if (!client) {
@@ -1689,6 +1761,7 @@ class DapSession implements DebugSession {
     })
   }
 
+  /** Effectue l’action de débogage step In. */
   async stepIn(): Promise<void> {
     const client = this.client
     if (!client) {
@@ -1700,6 +1773,7 @@ class DapSession implements DebugSession {
     })
   }
 
+  /** Effectue l’action de débogage step Out. */
   async stepOut(): Promise<void> {
     const client = this.client
     if (!client) {
@@ -1711,6 +1785,7 @@ class DapSession implements DebugSession {
     })
   }
 
+  /** Obtient la pile d’exécution pour stack Trace. */
   async stackTrace(): Promise<DebugStackFrame[]> {
     const client = this.client
     if (!client) {
@@ -1739,6 +1814,7 @@ class DapSession implements DebugSession {
     })
   }
 
+  /** Obtient les portées pour scopes. */
   async scopes(frameId: number): Promise<DebugScope[]> {
     const client = this.client
     if (!client) {
@@ -1763,6 +1839,7 @@ class DapSession implements DebugSession {
       }))
   }
 
+  /** Obtient les variables pour variables. */
   async variables(reference: number): Promise<DebugVariable[]> {
     const client = this.client
     if (!client) {
@@ -1790,6 +1867,7 @@ class DapSession implements DebugSession {
     }))
   }
 
+  /** Évalue evaluate. */
   async evaluate(expression: string, frameId: number | null): Promise<DebugEvaluateResult> {
     const client = this.client
     if (!client) {
@@ -1819,6 +1897,7 @@ class DapSession implements DebugSession {
     }
   }
 
+  /** Traite handle Event. */
   private handleEvent(event: string, body: unknown): void {
     if (event === 'initialized') {
       this.initializedResolve?.()
@@ -1899,6 +1978,7 @@ class DapSession implements DebugSession {
     }
   }
 
+  /** Arrête stop. */
   async stop(): Promise<void> {
     if (this.stopped) {
       return
@@ -1920,21 +2000,25 @@ export class DebugManager {
   private sessionName: string | null = null
   private state: DebugSessionState = 'idle'
 
+  /** Initialise une instance et ses dépendances. */
   constructor(send: SendDebugEvent) {
     this.send = send
   }
 
+  /** Définit Workspace. */
   async setWorkspace(root: string): Promise<void> {
     await this.stop()
     this.root = root
     this.state = 'idle'
   }
 
+  /** Libère les ressources de dispose. */
   async dispose(): Promise<void> {
     await this.stop()
     this.root = null
   }
 
+  /** Obtient Configurations. */
   async getConfigurations(
     activeFilePath: string | null = null
   ): Promise<DebugConfigurationList> {
@@ -1942,6 +2026,7 @@ export class DebugManager {
     return readLaunchConfigurations(root, activeFilePath)
   }
 
+  /** Démarre start. */
   async start(
     configurationId: string,
     breakpointsInput: DebugBreakpointFile[],
@@ -1959,6 +2044,7 @@ export class DebugManager {
     return this.startWithConfiguration(root, configuration, breakpointsInput)
   }
 
+  /** Démarre File. */
   async startFile(
     filePathInput: string,
     breakpointsInput: DebugBreakpointFile[]
@@ -2009,6 +2095,7 @@ export class DebugManager {
     return this.startWithConfiguration(root, configuration, breakpointsInput)
   }
 
+  /** Démarre With Configuration. */
   private async startWithConfiguration(
     root: string,
     configuration: DebugConfiguration,
@@ -2091,6 +2178,7 @@ export class DebugManager {
     }
   }
 
+  /** Arrête stop. */
   async stop(): Promise<void> {
     const session = this.session
     this.session = null
@@ -2104,26 +2192,32 @@ export class DebugManager {
     }
   }
 
+  /** Implémente l’opération « continue ». */
   async continue(): Promise<void> {
     await this.requireSession().continue()
   }
 
+  /** Interrompt pause. */
   async pause(): Promise<void> {
     await this.requireSession().pause()
   }
 
+  /** Implémente l’opération « next ». */
   async next(): Promise<void> {
     await this.requireSession().next()
   }
 
+  /** Effectue l’action de débogage step In. */
   async stepIn(): Promise<void> {
     await this.requireSession().stepIn()
   }
 
+  /** Effectue l’action de débogage step Out. */
   async stepOut(): Promise<void> {
     await this.requireSession().stepOut()
   }
 
+  /** Définit Breakpoints. */
   async setBreakpoints(
     filePathInput: string,
     breakpointsInput: DebugBreakpointInput[]
@@ -2148,10 +2242,12 @@ export class DebugManager {
     return this.session.setBreakpoints(filePath, normalized.breakpoints)
   }
 
+  /** Obtient la pile d’exécution pour stack Trace. */
   async stackTrace(): Promise<DebugStackFrame[]> {
     return this.session ? this.session.stackTrace() : []
   }
 
+  /** Obtient les portées pour scopes. */
   async scopes(frameId: number): Promise<DebugScope[]> {
     if (!Number.isInteger(frameId) || frameId < 0) {
       return []
@@ -2159,6 +2255,7 @@ export class DebugManager {
     return this.session ? this.session.scopes(frameId) : []
   }
 
+  /** Obtient les variables pour variables. */
   async variables(reference: number): Promise<DebugVariable[]> {
     if (!Number.isInteger(reference) || reference <= 0) {
       return []
@@ -2166,10 +2263,12 @@ export class DebugManager {
     return this.session ? this.session.variables(reference) : []
   }
 
+  /** Évalue evaluate. */
   async evaluate(expression: string, frameId: number | null): Promise<DebugEvaluateResult> {
     return this.requireSession().evaluate(expression, frameId)
   }
 
+  /** Implémente l’opération « require Root ». */
   private requireRoot(): string {
     if (!this.root) {
       throw new Error('Aucun dossier de travail n’est ouvert.')
@@ -2177,6 +2276,7 @@ export class DebugManager {
     return this.root
   }
 
+  /** Implémente l’opération « require Session ». */
   private requireSession(): DebugSession {
     if (!this.session) {
       throw new Error('Aucune session de débogage active.')
@@ -2184,6 +2284,7 @@ export class DebugManager {
     return this.session
   }
 
+  /** Implémente l’opération « emit State ». */
   private emitState(
     state: DebugSessionState,
     _description: string | null,
@@ -2199,6 +2300,7 @@ export class DebugManager {
   }
 }
 
+/** Lit Launch Configurations. */
 async function readLaunchConfigurations(
   root: string,
   activeFilePath: string | null = null
@@ -2393,6 +2495,7 @@ async function readLaunchConfigurations(
   }
 }
 
+/** Implémente l’opération « detect Main Program Configuration ». */
 async function detectMainProgramConfiguration(
   root: string
 ): Promise<DebugConfiguration | null> {
@@ -2439,6 +2542,7 @@ async function detectMainProgramConfiguration(
   }
 }
 
+/** Valide Configuration. */
 async function validateConfiguration(
   root: string,
   configuration: DebugConfiguration

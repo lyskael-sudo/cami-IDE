@@ -26,6 +26,7 @@ rl.on('line', line => {
 });
 `;
 
+// Vérifie : MCP stdio server tools are registered and callable.
 test('MCP stdio server tools are registered and callable', async t => {
   t.after(closeMcp);
   await connectMcpServers({

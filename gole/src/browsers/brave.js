@@ -20,12 +20,16 @@ const CANDIDATES = {
 };
 
 class BraveAdapter extends BrowserAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('brave');
     this._path = detectExecutable(CANDIDATES);
   }
+  // Expose le type Playwright associé à cette implémentation.
   get playwrightType() { return 'chromium'; }
+  // Détermine le chemin de l’exécutable navigateur.
   getExecutablePath() { return this._path; }
+  // Vérifie ou installe les dépendances nécessaires au navigateur.
   ensureAvailable() {
     if (!this._path) {
       throw new Error(

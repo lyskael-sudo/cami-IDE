@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// Détermine le répertoire de session actif.
 function loadSessionDirectory(home, goleHome) {
   const result = spawnSync(
     process.execPath,
@@ -25,6 +26,7 @@ function loadSessionDirectory(home, goleHome) {
   return result.stdout;
 }
 
+// Vérifie : legacy Gole profiles are moved under the Cami data directory.
 test('legacy Gole profiles are moved under the Cami data directory', () => {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'cami-gole-profile-'));
   const home = path.join(temporaryDirectory, 'home');
@@ -43,6 +45,7 @@ test('legacy Gole profiles are moved under the Cami data directory', () => {
   }
 });
 
+// Vérifie : custom Gole profile directories are preserved.
 test('custom Gole profile directories are preserved', () => {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'cami-gole-profile-'));
   const home = path.join(temporaryDirectory, 'home');

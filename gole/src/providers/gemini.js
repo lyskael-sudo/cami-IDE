@@ -67,12 +67,15 @@ const SELECTORS = {
 };
 
 class GeminiProvider extends AIProviderAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('gemini');
     this.selectors = SELECTORS;
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   get url()   { return 'https://gemini.google.com/app'; }
+  // Retourne le nom lisible du fournisseur.
   get label() { return 'Gemini'; }
 
   /**
@@ -82,12 +85,14 @@ class GeminiProvider extends AIProviderAdapter {
    * failure surfaced as "cannot find the chat input box" instead of a login
    * prompt. Detect the actual sign-in affordance instead.
    */
+  // Évalue si une connexion est nécessaire.
   async isLoginRequired(page) {
     return page.evaluate(() => {
       const path = window.location.pathname.toLowerCase();
       if (/\/(?:auth|login|sign[_-]?in)(?:\/|$)/.test(path)) return true;
       if (location.hostname === 'accounts.google.com') return true;
 
+      // Indique si l’élément correspondant est visible.
       const visible = el => {
         const rect = el.getBoundingClientRect();
         const style = window.getComputedStyle(el);

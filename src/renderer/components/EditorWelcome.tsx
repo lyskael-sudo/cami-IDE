@@ -1,12 +1,14 @@
-import { FolderOpen, FilePlus2, Search, Keyboard } from 'lucide-react'
+import { FolderOpen, FilePlus2, Search, Keyboard, Globe2 } from 'lucide-react'
 import { useEditorStore } from '../store/editorStore'
 import { formatShortcut, isMacPlatform } from './shortcutLabels'
 
+// Rend le composant EditorWelcome avec son interface et ses interactions.
 export function EditorWelcome(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
   const openWorkspace = useEditorStore((state) => state.openWorkspace)
   const openCommandPalette = useEditorStore((state) => state.openCommandPalette)
   const beginCreateFile = useEditorStore((state) => state.beginCreateFile)
+  const showPanel = useEditorStore((state) => state.showPanel)
   const modifierKey = isMacPlatform() ? '⌘' : 'Ctrl'
 
   const quickActions: Array<{
@@ -20,6 +22,7 @@ export function EditorWelcome(): React.JSX.Element {
       label: 'Ouvrir un dossier',
       shortcut: `${modifierKey}+O`,
       icon: <FolderOpen size={16} strokeWidth={1.8} />,
+// Gère l’action ou l’événement correspondant à on click.
       onClick: () => {
         void openWorkspace()
       }
@@ -29,6 +32,7 @@ export function EditorWelcome(): React.JSX.Element {
       shortcut: `${modifierKey}+N`,
       icon: <FilePlus2 size={16} strokeWidth={1.8} />,
       disabled: !workspace,
+// Gère l’action ou l’événement correspondant à on click.
       onClick: () => {
         if (workspace) {
           beginCreateFile(workspace.path)
@@ -39,8 +43,18 @@ export function EditorWelcome(): React.JSX.Element {
       label: 'Recherche rapide',
       shortcut: `${modifierKey}+P`,
       icon: <Search size={16} strokeWidth={1.8} />,
+// Gère l’action ou l’événement correspondant à on click.
       onClick: () => {
         openCommandPalette('files')
+      }
+    },
+    {
+      label: 'Aperçu Web',
+      shortcut: 'Ctrl+Shift+W',
+      icon: <Globe2 size={16} strokeWidth={1.8} />,
+// Gère l’action ou l’événement correspondant à on click.
+      onClick: () => {
+        showPanel('web-preview')
       }
     }
   ]

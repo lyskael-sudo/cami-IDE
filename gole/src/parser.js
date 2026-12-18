@@ -3,10 +3,13 @@
 
 const { TOOLS } = require('./tools');
 
+// Indique si une valeur représente un appel d’outil valide.
 const isTool = name => typeof name === 'string' && Object.hasOwn(TOOLS, name);
+// Appelle un outil distant et attend sa réponse.
 const call   = (name, args, raw) => ({ type: 'tool_call', name, args, raw });
 
 /** JSON.parse, then a repaired retry (trailing commas, unquoted keys); null if neither works */
+// Décode une chaîne JSON avec gestion des erreurs.
 function parseJson(str) {
   try { return JSON.parse(str); } catch { return attemptJsonFix(str); }
 }
@@ -16,6 +19,7 @@ function parseJson(str) {
  * knownOnly: loose strategies accept only real tool names, so a final answer that quotes
  * e.g. a package.json ({"name": "my-app"}) is not mistaken for a tool call.
  */
+// Normalise une entrée en appel d’outil structuré.
 function asCall(obj, raw, knownOnly = false) {
   const name = obj && typeof obj === 'object' ? (obj.name || obj.tool || obj.function) : undefined;
   if (typeof name !== 'string' || (knownOnly && !isTool(name))) return null;
@@ -30,6 +34,7 @@ function asCall(obj, raw, knownOnly = false) {
  *   { type: 'final',     content: string,            raw: string }
  *   { type: 'error',     message: string,            raw: string }
  */
+// Analyse une réponse partielle ou complète du modèle.
 function parseResponse(rawText) {
   const text = stripThinkingBlocks(rawText).trim();
 
@@ -105,6 +110,7 @@ function parseResponse(rawText) {
 // ─────────────────────────────────────────────
 
 /** Args of a parsed tool object; if the model flattened them next to "name", use those */
+// Extrait les arguments d’un appel d’outil.
 function argsOf(o) {
   const a = o.args || o.arguments || o.parameters || o.input;
   if (a) return a;
@@ -113,6 +119,7 @@ function argsOf(o) {
 }
 
 /** Parse DeepSeek-native DSML invoke/parameter markup. Returns {name,args} or null. */
+// Analyse un bloc DSML en appel d’outil.
 function parseDsml(text) {
   const inv = text.match(/DSML[^>]*?invoke\s+name="([\w.-]+)"\s*>([\s\S]*)/i);
   if (!inv) return null;
@@ -141,6 +148,7 @@ function parseDsml(text) {
 }
 
 /** Strip ```json ... ``` or ``` ... ``` fences */
+// Retire les délimiteurs de bloc de code.
 function stripCodeFences(str) {
   return str
     .replace(/^```(?:json)?\s*/i, '')
@@ -149,6 +157,7 @@ function stripCodeFences(str) {
 }
 
 /** Remove DeepSeek R1 thinking blocks */
+// Retire les blocs de raisonnement internes.
 function stripThinkingBlocks(text) {
   return text
     .replace(/<think>[\s\S]*?<\/think>\n?/gi, '')
@@ -157,6 +166,7 @@ function stripThinkingBlocks(text) {
 }
 
 /** Attempt to fix common LLM JSON mistakes */
+// Tente de réparer un JSON partiellement mal formé.
 function attemptJsonFix(str) {
   try {
     const fixed = str
@@ -173,6 +183,7 @@ function attemptJsonFix(str) {
  * strings. Returns { end, inStr }: end is the index just past its closing '}', or -1 if
  * the text runs out first; inStr tells whether it ran out inside a string.
  */
+// Recherche récursivement un objet JSON exploitable.
 function scanObject(text, i) {
   let depth = 0, inStr = false, escape = false;
   for (let j = i; j < text.length; j++) {
@@ -194,6 +205,7 @@ function scanObject(text, i) {
  * The JSON is scanned rather than regex-matched up to the next ```, because a file's
  * content may itself contain ``` (e.g. README code blocks) inside a JSON string.
  */
+// Repère la présence d’une balise d’appel d’outil.
 function toolCallFence(text) {
   const open = /```tool_call\s*/i.exec(text);
   if (!open) return null;
@@ -214,6 +226,7 @@ function toolCallFence(text) {
  * a large string value (e.g. a file's content) — distinct from complete-but-malformed
  * JSON like `{nope`, which is never inside an open string.
  */
+// Indique si le texte se termine dans une chaîne non fermée.
 function endsInUnterminatedString(str) {
   const start = str.indexOf('{');
   return start >= 0 && scanObject(str, start).inStr;
@@ -224,12 +237,14 @@ function endsInUnterminatedString(str) {
  *   - a ```tool_call fence whose JSON / closing fence hasn't arrived yet, or
  *   - a tool-call object whose JSON ends inside an unterminated string.
  */
+// Détecte un appel d’outil vraisemblablement tronqué.
 function looksIncompleteToolCall(text) {
   if (toolCallFence(text)?.incomplete) return true;
   return /["'](?:name|tool|function)["']\s*:/.test(text) && endsInUnterminatedString(text);
 }
 
 /** The largest valid JSON object in a string (string-aware brace matching, not regex). */
+// Extrait le plus grand objet JSON plausible du texte.
 function extractLargestJsonObject(text) {
   let best = null, bestLen = 0;
   for (let i = text.indexOf('{'); i >= 0; i = text.indexOf('{', i + 1)) {
@@ -242,6 +257,7 @@ function extractLargestJsonObject(text) {
 }
 
 /** Prose the model wrote before its tool call (its running commentary). */
+// Sépare le commentaire introductif d’un appel d’outil.
 function extractCommentary(rawText) {
   const text = stripThinkingBlocks(rawText);
   const m = text.match(/(^|\n)[ \t]*(```tool_call|tool_call[ \t]*\n|[<｜|\s]*DSML|```(?:json)?\s*\n?\s*\{\s*"name")/i);

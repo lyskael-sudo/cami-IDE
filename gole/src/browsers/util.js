@@ -5,6 +5,7 @@ const fs   = require('fs');
 const os   = require('os');
 
 /** True if a path exists and is a file. */
+// Indique si le chemin demandé existe.
 function exists(p) {
   try { return fs.statSync(p).isFile(); } catch { return false; }
 }
@@ -13,6 +14,7 @@ function exists(p) {
  * Return the first existing candidate for the current OS, or null.
  * @param {object} map  { linux: [...], darwin: [...], win32: [...] }
  */
+// Recherche un exécutable disponible sur le système.
 function detectExecutable(map) {
   const platform = os.platform();
   const candidates = map[platform] || [];

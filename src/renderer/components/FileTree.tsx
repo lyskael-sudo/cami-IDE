@@ -37,11 +37,13 @@ interface ContextMenuState {
   node: FileTreeNode | null
 }
 
+// Implémente la logique de parent directory of.
 function parentDirectoryOf(filePath: string): string {
   const separatorIndex = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
   return separatorIndex > 0 ? filePath.slice(0, separatorIndex) : filePath
 }
 
+// Implémente la logique de relative path in workspace.
 function relativePathInWorkspace(filePath: string, workspacePath: string): string {
   const normalized = filePath.split('\\').join('/')
   const normalizedRoot = workspacePath.split('\\').join('/').replace(/\/+$/, '')
@@ -54,6 +56,7 @@ function relativePathInWorkspace(filePath: string, workspacePath: string): strin
   return normalized
 }
 
+// Rend le composant TreeNode avec son interface et ses interactions.
 function TreeNode({
   node,
   depth,
@@ -67,6 +70,7 @@ function TreeNode({
   const toggleDirectory = useEditorStore((state) => state.toggleDirectory)
   const openFile = useEditorStore((state) => state.openFile)
 
+// Implémente la logique de activate.
   const activate = (): void => {
     if (node.isDirectory) {
       void toggleDirectory(node.path)
@@ -75,6 +79,7 @@ function TreeNode({
     }
   }
 
+// Gère l’action ou l’événement correspondant à handle key down.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -171,6 +176,7 @@ function TreeNode({
   )
 }
 
+// Rend le composant FileTree avec son interface et ses interactions.
 export function FileTree(): React.JSX.Element {
   const tree = useEditorStore((state) => state.tree)
   const treeLoading = useEditorStore((state) => state.treeLoading)
@@ -189,6 +195,7 @@ export function FileTree(): React.JSX.Element {
       return
     }
 
+// Ferme menu.
     const closeMenu = (event: globalThis.MouseEvent): void => {
       if (menuRef.current?.contains(event.target as Node)) {
         return
@@ -196,6 +203,7 @@ export function FileTree(): React.JSX.Element {
       setContextMenu(null)
     }
 
+// Ferme on escape.
     const closeOnEscape = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') {
         setContextMenu(null)
@@ -293,6 +301,7 @@ export function FileTree(): React.JSX.Element {
     )
   }
 
+// Ouvre context menu.
   const openContextMenu = (event: MouseEvent, node: FileTreeNode | null): void => {
     event.preventDefault()
     event.stopPropagation()
@@ -309,6 +318,7 @@ export function FileTree(): React.JSX.Element {
       : parentDirectoryOf(contextMenu.node.path)
     : workspace.path
 
+// Implémente la logique de run action.
   const runAction = (action: () => void): void => {
     setContextMenu(null)
     action()
@@ -396,24 +406,6 @@ export function FileTree(): React.JSX.Element {
               >
                 <Pencil size={14} strokeWidth={1.8} />
                 Renommer
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="context-menu-item"
-                onClick={() => {
-                  const node = contextMenu.node
-                  if (!node) return
-                  runAction(() => {
-                    const value = relativePathInWorkspace(node.path, workspace.path)
-                    void navigator.clipboard.writeText(value).catch(() => {
-                      useEditorStore.setState({ error: 'Impossible de copier le chemin.' })
-                    })
-                  })
-                }}
-              >
-                <Copy size={14} strokeWidth={1.8} />
-                Copier le chemin relatif
               </button>
               <button
                 type="button"

@@ -74,15 +74,19 @@ Each browser gets its own session folder, so you can be logged in to several at 
 
 ### 🧠 Supported AI providers
 
-| `--ai` | Site | Status |
+| `--ai` | Site/API | Status |
 |---|---|---|
 | `deepseek` (default) | chat.deepseek.com | ✅ Fully supported (pre-refactor behaviour) |
 | `gemini` | gemini.google.com | ✅ Best-effort selectors — run `--calibrate` if they drift |
+| `openrouter` | OpenRouter API | ✅ OpenAI-compatible API; configure `CAMI_GOLE_OPENAI_API_KEY` and `CAMI_GOLE_OPENAI_MODEL` |
+| `openai-compatible` | Local or compatible API | ✅ Configure the base URL, optional key and model |
 | `hackerai` | hacker.ai | ⚠️ Stub — provide selectors in `~/.gole/providers/hackerai.json` |
 | `venice` | venice.ai | ⚠️ Stub — provide selectors in `~/.gole/providers/venice.json` |
 | `mistral` | chat.mistral.ai | ⚠️ Stub — provide selectors in `~/.gole/providers/mistral.json` |
 
-Every provider needs a free account on its website, logged in once per browser+provider session. Selector overrides go in `~/.gole/providers/<name>.json` (same keys as `src/providers/base.js`).
+Web-based providers need an account logged in once per browser+provider session. Selector overrides go in `~/.gole/providers/<name>.json` (same keys as `src/providers/base.js`).
+
+OpenRouter and OpenAI-compatible APIs use direct HTTP requests instead of a browser session. In Cami, choose **OpenRouter**, enter an API key and a model ID (for example `qwen/qwen4-35b-a3b`), then apply the settings.
 
 ---
 

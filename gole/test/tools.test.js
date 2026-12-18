@@ -10,10 +10,13 @@ const { stopProcesses } = require('../src/tools/shell');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsa-tools-'));
 config.WORKING_DIR = dir;
+// Crée un fichier factice pour le scénario de test.
 const file = (p, c) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), c); };
+// Lit les données utilisées par le scénario de test.
 const read = p => fs.readFileSync(path.join(dir, p), 'utf8');
 test.after(() => { stopProcesses(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+// Vérifie : read_file numbers lines and pages long files by whole lines.
 test('read_file numbers lines and pages long files by whole lines', async () => {
   file('long.txt', Array.from({ length: 5000 }, (_, i) => `line ${i + 1}`).join('\n'));
   const first = await executeTool('read_file', { path: 'long.txt' });
@@ -24,12 +27,14 @@ test('read_file numbers lines and pages long files by whole lines', async () => 
   assert.match(second, new RegExp(`^\\[long\\.txt \\| lines ${next}–${next + 1} of 5000\\]`));
 });
 
+// Vérifie : write_file overwrites and appends.
 test('write_file overwrites and appends', async () => {
   await executeTool('write_file', { path: 'a/b.txt', content: 'one\n' });
   await executeTool('write_file', { path: 'a/b.txt', content: 'two\n', append: true });
   assert.strictEqual(read('a/b.txt'), 'one\ntwo\n');
 });
 
+// Vérifie : replace_in_file keeps "$&" literally and requires a unique match.
 test('replace_in_file keeps "$&" literally and requires a unique match', async () => {
   file('r.js', 'const a = X;\nconst b = Y;\nconst c = Y;\n');
   await executeTool('replace_in_file', { path: 'r.js', find: 'X', replace: '"cost $& $1"' });
@@ -41,6 +46,7 @@ test('replace_in_file keeps "$&" literally and requires a unique match', async (
   assert.strictEqual(read('r.js'), 'const a = "cost $& $1";\nlet b = Z;\nlet c = Z;\n');
 });
 
+// Vérifie : replace_in_file "No match" points at the first differing line.
 test('replace_in_file "No match" points at the first differing line', async () => {
   file('m.js', '  _isJunk(q) {\n    const s = q.trim();\n    if (s.length > 200) return true;\n  }\n');
   await assert.rejects(
@@ -51,6 +57,7 @@ test('replace_in_file "No match" points at the first differing line', async () =
   await assert.rejects(executeTool('replace_in_file', { path: 'crlf.js', find: 'a\nb', replace: 'x' }), /file: "a\\r"/);
 });
 
+// Vérifie : list_directory / find_files / search_in_files skip node_modules and work without a shell.
 test('list_directory / find_files / search_in_files skip node_modules and work without a shell', async () => {
   file('src/app.test.js', 'it("x")\n// TODO: fix "quotes" $(here)\n');
   file('src/app.js', 'one\ntwo\nthree\nfour\n');
@@ -65,11 +72,13 @@ test('list_directory / find_files / search_in_files skip node_modules and work w
   );
 });
 
+// Vérifie : run_command returns stdout+stderr and reports failures.
 test('run_command returns stdout+stderr and reports failures', async () => {
   assert.strictEqual(await executeTool('run_command', { command: 'echo out; echo err 1>&2' }), 'out\nerr');
   await assert.rejects(executeTool('run_command', { command: 'echo bad; exit 3' }), /exit code 3[\s\S]*bad/);
 });
 
+// Vérifie : run_command timeout and abort kill the process without blocking the event loop.
 test('run_command timeout and abort kill the process without blocking the event loop', async () => {
   await assert.rejects(executeTool('run_command', { command: 'sleep 5', timeout: 300 }), /timed out after 300 ms/);
 
@@ -83,6 +92,7 @@ test('run_command timeout and abort kill the process without blocking the event 
   assert.ok(Date.now() - t0 < 2_000 && ticks > 5, 'event loop kept running and the command died fast');
 });
 
+// Vérifie : run_command background returns pid + log and keeps running.
 test('run_command background returns pid + log and keeps running', async () => {
   const out = await executeTool('run_command', { command: 'echo started; sleep 30', background: true });
   assert.match(out, /running, pid (\d+)/);

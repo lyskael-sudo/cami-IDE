@@ -21,6 +21,7 @@ const config = require('../config');
  *   extractResponse(page, selectors), cleanText(text), loginBannerText
  */
 class AIProviderAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(name) {
     if (new.target === AIProviderAdapter) throw new Error('AIProviderAdapter is abstract');
     this.name = name;
@@ -34,6 +35,7 @@ class AIProviderAdapter {
    * Provider defaults merged with ~/.gole/providers/<name>.json overrides.
    * Overrides come first in each list, so they take priority over defaults.
    */
+  // Résout les sélecteurs actifs avec les substitutions locales.
   get resolvedSelectors() {
     if (!this._resolvedSelectors) {
       this._resolvedSelectors = this._loadOverrides(this.selectors || {});
@@ -41,14 +43,18 @@ class AIProviderAdapter {
     return this._resolvedSelectors;
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   get url() { throw new Error('url not implemented'); }
 
+  // Retourne le nom lisible du fournisseur.
   get label() { return this.name; }
 
+  // Indique si l’entrée courante est une zone texte.
   isTextareaInput(tagName, isContentEditable) {
     return tagName === 'textarea' && !isContentEditable;
   }
 
+  // Fournit une méthode de secours pour soumettre un message.
   async submitFallback(page) {
     await page.keyboard.press('Enter');
   }
@@ -62,6 +68,7 @@ class AIProviderAdapter {
    * page, so they must override this — otherwise the chat is reported as
    * "input box not found" instead of "login required".
    */
+  // Évalue si une connexion est nécessaire.
   async isLoginRequired(page) {
     return page.evaluate(() => {
       const path = window.location.pathname.toLowerCase();
@@ -86,18 +93,24 @@ class AIProviderAdapter {
    * "This browser or app may not be secure". Only override when a site really
    * needs it.
    */
+  // Retourne l’en-tête utilisateur personnalisé.
   get userAgentOverride() { return null; }
 
+  // Fournit les motifs indiquant une génération en cours.
   get busyPattern() { return null; }
 
+  // Extrait la réponse utile depuis le texte de la page.
   async extractResponse(_page, _selectors) { return null; }
 
+  // Nettoie le texte retourné par le fournisseur.
   cleanText(_text) { return null; }
 
+  // Localise le fichier local de substitution des sélecteurs.
   _overridesPath() {
     return path.join(config.GOLE_HOME, 'providers', this.name + '.json');
   }
 
+  // Charge les substitutions locales de sélecteurs.
   _loadOverrides(base) {
     const merged = { ...base };
     try {

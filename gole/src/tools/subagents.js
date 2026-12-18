@@ -7,6 +7,7 @@ const config = require('../config');
 let pool = null;
 
 /** Give the tool access to the running SubagentPool (set once in agent.js init()) */
+// Associe les méthodes et dépendances aux outils actifs.
 function bind(p) {
   pool = p;
 }
@@ -21,6 +22,7 @@ module.exports.tools = {
     parameters: {
       tasks: { type: 'array', required: true, description: 'Self-contained task descriptions, one per subagent.' },
     },
+    // Exécute l’opération demandée.
     async execute({ tasks }, ctx = {}) {
       if (ctx.isSubagent) throw new Error('Subagents cannot spawn further subagents.');
       if (!config.SUBAGENTS_ENABLED) throw new Error('Subagents are disabled — ask the user to run /subagents on.');

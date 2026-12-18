@@ -11,6 +11,7 @@ module.exports.tools = {
     parameters: {
       url: { type: 'string', required: true, description: 'Full URL to fetch (http or https)' },
     },
+    // Exécute l’opération demandée.
     async execute({ url }) {
       let parsed;
       try { parsed = new URL(url); } catch {}

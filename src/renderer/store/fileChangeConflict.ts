@@ -8,6 +8,7 @@ export type ExternalFileChangeResolution =
   | { action: 'replace' }
   | { action: 'preserve'; conflict: boolean }
 
+// Implémente la logique de resolve external file change.
 export function resolveExternalFileChange(
   file: FileChangeSnapshot,
   diskContent: string

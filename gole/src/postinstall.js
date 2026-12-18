@@ -33,7 +33,7 @@ try {
   console.log('    gole --interactive');
   console.log('    gole "build a REST API in Express"');
   console.log('');
-} catch (err) {
+} catch {
   console.warn('');
   console.warn('  ⚠  Could not auto-install Chromium.');
   console.warn('  Run this manually to complete setup:');

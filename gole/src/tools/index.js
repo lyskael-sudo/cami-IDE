@@ -11,6 +11,7 @@ const TOOLS = {
 };
 
 /** Add a tool at runtime (used by the MCP client) */
+// Enregistre un outil dans le registre partagé.
 function registerTool(name, def) {
   TOOLS[name] = def;
 }
@@ -18,6 +19,7 @@ function registerTool(name, def) {
 // ─────────────────────────────────────────────
 //  Generate tool docs for the system prompt
 // ─────────────────────────────────────────────
+// Retourne la description des outils disponibles.
 function getToolDescriptions() {
   return Object.entries(TOOLS).map(([name, tool]) => {
     const paramLines = Object.entries(tool.parameters || {}).map(([pName, p]) =>
@@ -32,6 +34,7 @@ function getToolDescriptions() {
 //  Execute a tool by name
 // ─────────────────────────────────────────────
 /** ctx = { signal } — an AbortSignal that fires when the user stops the task */
+// Résout puis exécute un outil enregistré.
 async function executeTool(name, args, ctx = {}) {
   args = args || {};
   const tool = TOOLS[name];

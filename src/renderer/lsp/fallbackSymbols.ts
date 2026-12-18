@@ -234,6 +234,7 @@ const MARKDOWN_PATTERNS: SymbolPattern[] = [
   }
 ]
 
+// Implémente la logique de patterns for language.
 function patternsForLanguage(language: string): SymbolPattern[] {
   const normalized = language.toLocaleLowerCase()
   if (['javascript', 'typescript', 'javascriptreact', 'typescriptreact'].includes(normalized)) {
@@ -290,6 +291,7 @@ function patternsForLanguage(language: string): SymbolPattern[] {
   return []
 }
 
+// Implémente la logique de count indent.
 function countIndent(line: string): number {
   let width = 0
   for (const character of line) {
@@ -304,6 +306,7 @@ function countIndent(line: string): number {
   return width
 }
 
+// Implémente la logique de strip line noise.
 function stripLineNoise(line: string): string {
   let result = ''
   let quote: string | null = null
@@ -334,6 +337,7 @@ function stripLineNoise(line: string): string {
   return result
 }
 
+// Recherche brace end.
 function findBraceEnd(
   lines: string[],
   startLine: number,
@@ -410,6 +414,7 @@ function findBraceEnd(
   return foundOpening ? { line: Math.min(lines.length - 1, startLine + maximumLines), column: 0 } : null
 }
 
+// Indique si likely method.
 function isLikelyMethod(line: string, name: string): boolean {
   if (COMMON_CONTROL_WORDS.has(name)) {
     return false
@@ -424,6 +429,7 @@ function isLikelyMethod(line: string, name: string): boolean {
   return trimmed.includes('{') || trimmed.endsWith(')') || trimmed.endsWith(') {')
 }
 
+// Implémente la logique de collect raw symbols.
 function collectRawSymbols(
   lines: string[],
   language: string,
@@ -548,6 +554,7 @@ function collectRawSymbols(
   return raw
 }
 
+// Implémente la logique de range for.
 function rangeFor(symbol: RawSymbol): LspRange {
   return {
     start: { line: symbol.startLine, character: symbol.startColumn },
@@ -555,6 +562,7 @@ function rangeFor(symbol: RawSymbol): LspRange {
   }
 }
 
+// Implémente la logique de contains.
 function contains(outer: RawSymbol, inner: RawSymbol): boolean {
   if (outer === inner || outer.startLine > inner.startLine) {
     return false
@@ -571,6 +579,7 @@ function contains(outer: RawSymbol, inner: RawSymbol): boolean {
   return true
 }
 
+// Construit hierarchy.
 function buildHierarchy(raw: RawSymbol[]): LspDocumentSymbol[] {
   const sorted = [...raw].sort((left, right) => {
     if (left.startLine !== right.startLine) {
@@ -634,6 +643,7 @@ function buildHierarchy(raw: RawSymbol[]): LspDocumentSymbol[] {
   return roots
 }
 
+// Implémente la logique de fallback document symbols.
 export function fallbackDocumentSymbols(
   content: string,
   language: string
@@ -651,10 +661,12 @@ export function fallbackDocumentSymbols(
   return buildHierarchy(raw).slice(0, 2_000)
 }
 
+// Implémente la logique de flatten document symbols.
 export function flattenDocumentSymbols(
   symbols: LspDocumentSymbol[]
 ): LspDocumentSymbol[] {
   const result: LspDocumentSymbol[] = []
+// Implémente la logique de visit.
   const visit = (entries: LspDocumentSymbol[]): void => {
     for (const symbol of entries) {
       result.push(symbol)

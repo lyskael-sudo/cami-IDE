@@ -5,6 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { isPathInside, resolveWorkspaceTarget } from '../src/main/workspacePaths'
 
+// Prépare des dossiers de workspace et extérieur isolés pour tester les limites de chemins.
 async function createWorkspaceFixture(): Promise<{
   root: string
   outside: string
@@ -21,6 +22,7 @@ async function createWorkspaceFixture(): Promise<{
   }
 }
 
+// Vérifie qu’un fichier réel situé dans le workspace peut être résolu.
 test('workspace path resolution accepts a real file inside the root', async (context) => {
   const fixture = await createWorkspaceFixture()
   context.after(fixture.cleanup)
@@ -31,6 +33,7 @@ test('workspace path resolution accepts a real file inside the root', async (con
   assert.equal(await resolveWorkspaceTarget(fixture.root, target, 'Fichier'), target)
 })
 
+// Vérifie que les traversées parentales et les chemins voisins sont hors périmètre.
 test('workspace path resolution rejects parent traversal and sibling-prefix paths', async (context) => {
   const fixture = await createWorkspaceFixture()
   context.after(fixture.cleanup)
@@ -46,6 +49,7 @@ test('workspace path resolution rejects parent traversal and sibling-prefix path
   )
 })
 
+// Vérifie que les liens symboliques vers des ressources externes sont refusés.
 test('workspace path resolution rejects symlinks to external files and directories', async (context) => {
   const fixture = await createWorkspaceFixture()
   context.after(fixture.cleanup)

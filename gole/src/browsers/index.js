@@ -27,6 +27,7 @@ const VALID = ['chromium', 'chrome', 'firefox', 'brave', 'librewolf', 'tor', 'we
  * @param {string} name  case-insensitive
  * @returns {BrowserAdapter}
  */
+// Sélectionne l’adaptateur navigateur correspondant au nom demandé.
 function getBrowserAdapter(name) {
   if (!name) name = 'chromium';
   const key = String(name).toLowerCase().trim();

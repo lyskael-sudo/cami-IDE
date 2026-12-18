@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 
+/** Détermine si Path Inside. */
 export function isPathInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate)
   return (
@@ -9,6 +10,7 @@ export function isPathInside(root: string, candidate: string): boolean {
   )
 }
 
+/** Analyse Absolute Path. */
 export function parseAbsolutePath(input: unknown, label: string): string {
   if (
     typeof input !== 'string' ||
@@ -26,6 +28,7 @@ export function parseAbsolutePath(input: unknown, label: string): string {
   return path.resolve(input)
 }
 
+/** Résout Workspace Target. */
 export async function resolveWorkspaceTarget(
   root: string,
   input: unknown,

@@ -2,6 +2,7 @@ import { ArrowRight, Bug, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useDebugStore } from '../store/debugStore'
 
+// Rend le composant DebugConsole avec son interface et ses interactions.
 export function DebugConsole(): React.JSX.Element {
   const entries = useDebugStore((state) => state.consoleEntries)
   const state = useDebugStore((state) => state.state)
@@ -23,6 +24,7 @@ export function DebugConsole(): React.JSX.Element {
     }
   }, [entries, state])
 
+// Implémente la logique de submit.
   const submit = (): void => {
     const trimmed = expression.trim()
     if (!trimmed || !canEvaluate) {

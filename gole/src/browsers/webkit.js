@@ -8,6 +8,7 @@ const path = require('path');
 const readline = require('readline');
 const BrowserAdapter = require('./base');
 
+// Localise le binaire natif requis.
 function findBinary() {
   const configured = process.env.GOLE_WEBKIT_BINARY;
   const candidates = [
@@ -19,15 +20,18 @@ function findBinary() {
 }
 
 class WebKitAdapter extends BrowserAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('webkit');
     this.binary = findBinary();
   }
 
+  // Expose le type Playwright associé à cette implémentation.
   get playwrightType() {
     return 'webkit';
   }
 
+  // Vérifie ou installe les dépendances nécessaires au navigateur.
   ensureAvailable() {
     if (process.platform !== 'linux') {
       throw new Error('The native Cami WebKitGTK browser is currently supported on Linux only.');
@@ -42,6 +46,7 @@ class WebKitAdapter extends BrowserAdapter {
     }
   }
 
+  // Lance le navigateur configuré.
   async launch(sessionDir, opts = {}) {
     this.ensureAvailable();
     if (opts.headless) {
@@ -64,6 +69,7 @@ class WebKitAdapter extends BrowserAdapter {
 }
 
 class WebKitContext {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(child) {
     this.child = child;
     this.pagesList = [];
@@ -89,6 +95,7 @@ class WebKitContext {
     });
   }
 
+  // Traite une ligne reçue du serveur MCP.
   _onLine(line) {
     let message;
     try {
@@ -130,6 +137,7 @@ class WebKitContext {
     else pending.resolve(message.result);
   }
 
+  // Échoue toutes les opérations en attente avec une erreur.
   _fail(error) {
     this.rejectReady?.(error);
     this.rejectReady = null;
@@ -140,6 +148,7 @@ class WebKitContext {
     this.pending.clear();
   }
 
+  // Effectue une requête vers le processus ou le service associé.
   request(method, params = {}) {
     if (this.closed || this.child.exitCode !== null) {
       return Promise.reject(new Error('Cami WebKit browser is not running.'));
@@ -160,10 +169,12 @@ class WebKitContext {
     });
   }
 
+  // Retourne la liste des pages ouvertes.
   pages() {
     return this.pagesList.filter(page => !page.isClosed());
   }
 
+  // Crée et retourne une nouvelle page.
   async newPage() {
     const id = await this.request('newPage');
     const page = new WebKitPage(this, id);
@@ -171,6 +182,7 @@ class WebKitContext {
     return page;
   }
 
+  // Ferme proprement la ressource ouverte.
   async close() {
     if (this.closed || this.child.exitCode !== null) return;
     try {
@@ -183,6 +195,7 @@ class WebKitContext {
 }
 
 class WebKitPage {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(context, id) {
     this.context = context;
     this.id = id;
@@ -193,17 +206,22 @@ class WebKitPage {
     this.keyboard = new WebKitKeyboard(this);
   }
 
+  // Met à jour l’adresse courante de la page.
   _setUrl(url) { this._url = url; }
 
+  // Traite un événement de navigation réussie.
   _onNavigation(url) { this._setUrl(url); }
+  // Signale une erreur survenue pendant la navigation.
   _onNavigationError(error) { this._events.emit('navigationError', error); }
 
+  // Marque la page ou le processus comme fermé.
   _markClosed() {
     if (this._closed) return;
     this._closed = true;
     this._events.emit('close');
   }
 
+  // Prépare et exécute une évaluation JavaScript dans la page.
   async _evaluate(script) {
     const wrapped = `(() => {
       const findElements = (${findElements.toString()});
@@ -212,30 +230,40 @@ class WebKitPage {
     return this.context.request('evaluate', { pageId: this.id, script: wrapped });
   }
 
+  // Navigue jusqu’à une URL.
   async goto(url) {
     await this.context.request('navigate', { pageId: this.id, url: String(url) });
     this._setUrl(String(url));
     return null;
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   url() { return this._url; }
+  // Indique si la page est fermée.
   isClosed() { return this._closed || this.context.closed; }
+  // Définit le délai par défaut des opérations.
   setDefaultTimeout(timeout) { this._timeout = timeout; }
+  // Ajoute un script exécuté lors des chargements de page.
   addInitScript() { return Promise.resolve(); }
+  // Place la fenêtre ou la page au premier plan.
   bringToFront() { return this.context.request('focus', { pageId: this.id }); }
 
+  // Exécute du JavaScript dans le contexte de la page.
   async evaluate(fn, arg) {
     if (typeof fn === 'string') return this._evaluate(fn);
     const firstArg = arg === undefined ? 'undefined' : JSON.stringify(arg);
     return this._evaluate(buildInvocation(fn, firstArg));
   }
 
+  // Crée un sélecteur Playwright pour la page.
   locator(selector) { return new WebKitLocator(this, { selector: String(selector) }); }
 
+  // Recherche un élément contenant le texte demandé.
   getByText(text) {
     return new WebKitLocator(this, { text: String(text) });
   }
 
+  // Recherche un élément selon son rôle accessible.
   getByRole(role, options = {}) {
     return new WebKitLocator(this, {
       role: String(role),
@@ -245,21 +273,25 @@ class WebKitPage {
     });
   }
 
+  // Recherche le premier élément correspondant ou retourne null.
   async $(selector) {
     const locator = this.locator(selector).first();
     return await locator.count() ? new WebKitElement(this, locator.query, 0) : null;
   }
 
+  // Attend qu’un sélecteur corresponde à un élément.
   async waitForSelector(selector, options = {}) {
     const locator = this.locator(selector).first();
     await locator.waitFor(options);
     return new WebKitElement(this, locator.query, 0);
   }
 
+  // Attend une durée donnée sans bloquer l’application.
   async waitForTimeout(ms) {
     await new Promise(resolve => setTimeout(resolve, ms));
   }
 
+  // Attend l’état de chargement demandé.
   async waitForLoadState(state = 'load', options = {}) {
     const deadline = Date.now() + (options.timeout || this._timeout);
     do {
@@ -275,15 +307,20 @@ class WebKitPage {
     throw new Error(`Timed out waiting for page load state "${state}".`);
   }
 
+  // Revient à la page précédente.
   async goBack() { return this.context.request('back', { pageId: this.id }); }
+  // Avance vers la page suivante.
   async goForward() { return this.context.request('forward', { pageId: this.id }); }
 
+  // Prend une capture de la page courante.
   async screenshot({ path: filePath }) {
     return this.context.request('screenshot', { pageId: this.id, path: filePath });
   }
 
+  // Ajoute un gestionnaire exécuté une seule fois.
   once(event, callback) { this._events.once(event, callback); }
 
+  // Ferme proprement la ressource ouverte.
   async close() {
     if (this.isClosed()) return;
     await this.context.request('close', { pageId: this.id });
@@ -296,8 +333,10 @@ class WebKitPage {
 }
 
 class WebKitKeyboard {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(page) { this.page = page; }
 
+  // Simule l’appui sur une touche.
   async press(key) {
     await this.page.evaluate(keyName => {
       const target = document.activeElement || document.body;
@@ -311,6 +350,7 @@ class WebKitKeyboard {
       };
       if (key.toLowerCase() === 'a' && (modifiers.ctrlKey || modifiers.metaKey) &&
           target && typeof target.select === 'function') target.select();
+      // Retourne les événements associés à un élément ou une page.
       const event = type => new KeyboardEvent(type, {
         key, bubbles: true, cancelable: true, ...modifiers,
       });
@@ -323,20 +363,26 @@ class WebKitKeyboard {
 }
 
 class WebKitLocator {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(page, query, index = null) {
     this.page = page;
     this.query = query;
     this.index = index;
   }
 
+  // Sélectionne le premier élément correspondant.
   first() { return new WebKitLocator(this.page, this.query, 0); }
+  // Sélectionne le dernier élément correspondant.
   last() { return new WebKitLocator(this.page, this.query, -1); }
+  // Sélectionne l’élément correspondant à l’indice demandé.
   nth(index) { return new WebKitLocator(this.page, this.query, index); }
 
+  // Compte les éléments correspondants.
   async count() {
     return this.page.evaluate(query => findElements(query).length, this.query);
   }
 
+  // Récupère puis manipule un élément avant de libérer son contexte.
   async _withElement(operation, arg) {
     const index = this.index === null ? 0 : this.index;
     const argSource = arg === undefined ? 'undefined' : JSON.stringify(arg);
@@ -349,6 +395,7 @@ class WebKitLocator {
     })()`);
   }
 
+  // Indique si l’élément est actuellement visible.
   async isVisible() {
     return this._withElement(element => {
       const style = getComputedStyle(element);
@@ -358,11 +405,13 @@ class WebKitLocator {
     }).catch(() => false);
   }
 
+  // Indique si l’élément peut recevoir une interaction.
   async isEnabled() {
     return this._withElement(element => !element.disabled && element.getAttribute('aria-disabled') !== 'true')
       .catch(() => false);
   }
 
+  // Clique sur l’élément ciblé.
   async click() {
     return this._withElement(element => {
       element.scrollIntoView({ block: 'center', inline: 'center' });
@@ -372,6 +421,7 @@ class WebKitLocator {
     });
   }
 
+  // Remplit un champ avec la valeur fournie.
   async fill(value) {
     return this._withElement((element, text) => {
       element.focus();
@@ -391,19 +441,23 @@ class WebKitLocator {
     }, String(value));
   }
 
+  // Simule l’appui sur une touche.
   async press(key) {
     await this.click();
     return this.page.keyboard.press(key);
   }
 
+  // Saisit séquentiellement les caractères demandés.
   async pressSequentially(value) {
     await this.fill(value);
   }
 
+  // Retourne le texte intérieur visible de l’élément.
   async innerText() {
     return this._withElement(element => element.innerText || element.textContent || '');
   }
 
+  // Exécute du JavaScript dans le contexte de la page.
   async evaluate(fn, arg) {
     const invocation = buildInvocation(fn, 'element', arg);
     const query = JSON.stringify(this.query);
@@ -417,6 +471,7 @@ class WebKitLocator {
     })()`);
   }
 
+  // Attend que l’élément respecte une condition.
   async waitFor({ timeout = this.page._timeout, state = 'visible' } = {}) {
     const deadline = Date.now() + timeout;
     do {
@@ -429,9 +484,11 @@ class WebKitLocator {
 }
 
 class WebKitElement extends WebKitLocator {
+  // Indique si l’élément est actuellement visible.
   async isVisible() { return super.isVisible(); }
 }
 
+// Recherche les éléments correspondant à une invocation.
 function findElements(query) {
   if (query.selector != null) return [...document.querySelectorAll(query.selector)];
   if (query.text != null) {
@@ -448,6 +505,7 @@ function findElements(query) {
   ));
 }
 
+// Construit les paramètres de l’appel navigateur demandé.
 function buildInvocation(fn, firstArg, arg) {
   if (typeof fn !== 'function') throw new TypeError('evaluate expects a function or JavaScript string.');
   return `((${fn.toString()})(${firstArg}${arg === undefined ? '' : `, ${JSON.stringify(arg)}`}))`;

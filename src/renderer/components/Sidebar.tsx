@@ -12,8 +12,8 @@ import {
   ListTree,
   LoaderCircle,
   Minus,
-  Palette,
   Plus,
+  Puzzle,
   RefreshCw,
   RotateCcw,
   Search,
@@ -29,6 +29,7 @@ import {
   type ReactNode
 } from 'react'
 import type { SearchMatch, SearchResponse } from '../../preload'
+import type { InstalledExtension } from '../../extensions'
 import {
   getErrorMessage,
   useEditorStore,
@@ -36,11 +37,14 @@ import {
   type SidebarView
 } from '../store/editorStore'
 import { DebugPanel } from './DebugPanel'
+import { ExtensionsPanel } from './ExtensionsPanel'
 import { FileTree } from './FileTree'
 import { GoleChatPanel } from './GoleChatPanel'
 import { GitPanel } from './GitPanel'
 import { OutlinePanel } from './OutlinePanel'
 import { TaskPanel } from './TaskPanel'
+import { AVAILABLE_THEMES } from './editorThemes'
+import { extensionThemeId, registerExtensionContributions } from '../extensionsRuntime'
 
 interface ActivityItem {
   id: SidebarView
@@ -55,9 +59,11 @@ const PRIMARY_ACTIVITIES: ActivityItem[] = [
   { id: 'debug', label: 'Exécution et débogage', icon: Bug },
   { id: 'tasks', label: 'Tâches', icon: ListChecks },
   { id: 'outline', label: 'Plan du fichier', icon: ListTree },
-  { id: 'gole', label: 'Gole', icon: Bot }
+  { id: 'gole', label: 'Gole', icon: Bot },
+  { id: 'extensions', label: 'Extensions', icon: Puzzle }
 ]
 
+// Rend le composant ActivityButton avec son interface et ses interactions.
 function ActivityButton({
   item,
   isActive,
@@ -84,6 +90,7 @@ function ActivityButton({
   )
 }
 
+// Rend le composant SidebarHeader avec son interface et ses interactions.
 function SidebarHeader({
   title,
   children
@@ -99,6 +106,7 @@ function SidebarHeader({
   )
 }
 
+// Rend le composant ExplorerPanel avec son interface et ses interactions.
 function ExplorerPanel(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
   const treeLoading = useEditorStore((state) => state.treeLoading)
@@ -107,6 +115,7 @@ function ExplorerPanel(): React.JSX.Element {
   const beginCreateFile = useEditorStore((state) => state.beginCreateFile)
   const beginCreateFolder = useEditorStore((state) => state.beginCreateFolder)
 
+// Implémente la logique de reveal workspace.
   const revealWorkspace = async (): Promise<void> => {
     if (!workspace) {
       return
@@ -224,6 +233,7 @@ function ExplorerPanel(): React.JSX.Element {
   )
 }
 
+// Rend le composant HighlightedText avec son interface et ses interactions.
 function HighlightedText({
   text,
   query,
@@ -272,6 +282,7 @@ interface SearchGroup {
   matches: SearchMatch[]
 }
 
+// Rend le composant SearchPanel avec son interface et ses interactions.
 function SearchPanel(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
   const openFile = useEditorStore((state) => state.openFile)
@@ -471,6 +482,7 @@ function SearchPanel(): React.JSX.Element {
   )
 }
 
+// Rend le composant Stepper avec son interface et ses interactions.
 function Stepper({
   value,
   minimum,
@@ -511,6 +523,7 @@ function Stepper({
   )
 }
 
+// Rend le composant SettingToggle avec son interface et ses interactions.
 function SettingToggle({
   label,
   description,
@@ -542,11 +555,50 @@ function SettingToggle({
   )
 }
 
+// Rend le composant SettingsPanel avec son interface et ses interactions.
 function SettingsPanel(): React.JSX.Element {
   const settings = useEditorStore((state) => state.settings)
   const updateSettings = useEditorStore((state) => state.updateSettings)
   const resetSettings = useEditorStore((state) => state.resetSettings)
+  const [extensions, setExtensions] = useState<InstalledExtension[]>([])
+  const [extensionError, setExtensionError] = useState<string | null>(null)
 
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      window.electronAPI.extensions.listInstalled(),
+      window.electronAPI.extensions.listInstalledOpenVsx()
+    ]).then(
+      ([local, openVsx]) => {
+        if (active) {
+          const merged = new Map([...local, ...openVsx].map((extension) => [extension.manifest.id, extension]))
+          const installed = [...merged.values()]
+          setExtensions(installed.filter((extension) => extension.enabled))
+          registerExtensionContributions(installed)
+        }
+      },
+      (cause: unknown) => {
+        if (active) setExtensionError(getErrorMessage(cause))
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const themes = [
+    ...AVAILABLE_THEMES,
+    ...extensions.flatMap((extension) =>
+      extension.manifest.contributes.themes.map((theme) => ({
+        id: extensionThemeId(extension.manifest.id, theme.id),
+        label: theme.label,
+        description: `Extension ${extension.manifest.name}`
+      }))
+    )
+  ]
+  const currentTheme = themes.find((theme) => theme.id === settings.theme) ?? themes[0]
+
+// Implémente la logique de change setting.
   const changeSetting = <Key extends keyof EditorSettings>(
     key: Key,
     value: EditorSettings[Key]
@@ -567,12 +619,30 @@ function SettingsPanel(): React.JSX.Element {
               <i />
             </span>
           </span>
-          <span className="theme-copy">
-            <span className="theme-name">Cami Sombre</span>
-            <span className="theme-description">Conçu pour les longues sessions de code.</span>
-          </span>
-          <Palette size={16} strokeWidth={1.7} aria-hidden="true" />
+          <label className="theme-copy">
+            <span className="theme-name">Thème de l’éditeur</span>
+            <select
+              className="setting-select theme-select"
+              aria-label="Thème de l’éditeur"
+              value={settings.theme}
+              onChange={(event) => {
+                changeSetting('theme', event.currentTarget.value)
+              }}
+            >
+              {themes.map((theme) => (
+                <option key={theme.id} value={theme.id}>
+                  {theme.label}
+                </option>
+              ))}
+            </select>
+            <span className="theme-description">{currentTheme.description} (Monaco).</span>
+          </label>
         </div>
+        {extensionError ? (
+          <div className="settings-footnote" role="alert">
+            Impossible de charger les extensions : {extensionError}
+          </div>
+        ) : null}
 
         <div className="settings-section">
           <div className="settings-section-title">
@@ -722,6 +792,7 @@ function SettingsPanel(): React.JSX.Element {
   )
 }
 
+// Rend le composant Sidebar avec son interface et ses interactions.
 export function Sidebar(): React.JSX.Element {
   const view = useEditorStore((state) => state.sidebarView)
   const sidebarOpen = useEditorStore((state) => state.sidebarOpen)
@@ -786,6 +857,7 @@ export function Sidebar(): React.JSX.Element {
         {view === 'debug' ? <DebugPanel /> : null}
         {view === 'tasks' ? <TaskPanel /> : null}
         {view === 'outline' ? <OutlinePanel /> : null}
+        {view === 'extensions' ? <ExtensionsPanel /> : null}
         {hasOpenedGole ? (
           <div className={`gole-chat-view${view === 'gole' ? '' : ' is-hidden'}`}>
             <GoleChatPanel />

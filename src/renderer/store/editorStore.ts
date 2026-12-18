@@ -13,6 +13,7 @@ import type {
   WorkspaceTrustDecision,
   WorkspaceTrustInfo
 } from '../../preload'
+import type { ExtensionLanguageContribution } from '../../extensions'
 
 export type SidebarView =
   | 'explorer'
@@ -22,6 +23,7 @@ export type SidebarView =
   | 'tasks'
   | 'outline'
   | 'gole'
+  | 'extensions'
   | 'settings'
 export type EditorPane = 'primary' | 'secondary'
 export type FileDialogMode = 'create-file' | 'create-folder' | 'rename'
@@ -32,6 +34,7 @@ export type CommandPaletteMode =
   | 'workspace-symbols'
   | 'tasks'
   | 'debug'
+  | 'files-side'
 export type OutputLevel = 'info' | 'success' | 'warning' | 'error'
 
 export interface EditorSettings {
@@ -44,6 +47,7 @@ export interface EditorSettings {
   bracketPairColorization: boolean
   stickyScroll: boolean
   lineNumbers: 'on' | 'relative' | 'off'
+  theme: string
 }
 
 export interface OpenFile {
@@ -157,6 +161,7 @@ interface EditorState {
   closeSplit: () => void
   reorderOpenFiles: (sourcePath: string, targetPath: string) => void
   updateFileContent: (filePath: string, content: string) => void
+  setActiveFileLanguage: (language: string) => void
   saveFile: (filePath: string) => Promise<boolean>
   saveActiveFile: () => Promise<boolean>
   saveAllFiles: () => Promise<boolean>
@@ -214,7 +219,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   fontLigatures: true,
   bracketPairColorization: true,
   stickyScroll: true,
-  lineNumbers: 'on'
+  lineNumbers: 'on',
+  theme: 'cami-dark'
 }
 
 const LANGUAGES_BY_EXTENSION: Record<string, string> = {
@@ -305,6 +311,8 @@ const SPECIAL_LANGUAGES: Record<string, string> = {
   'rakefile': 'ruby'
 }
 
+const extensionLanguageMappings = new Map<string, string>()
+
 const pendingOpenRequests = new Map<string, Promise<void>>()
 const saveQueues = new Map<string, Promise<boolean>>()
 let initializePromise: Promise<void> | null = null
@@ -315,17 +323,20 @@ const SESSION_STORAGE_KEY = 'cami:editor-session'
 const MAX_RESTORED_FILES = 30
 const MAX_OUTPUT_ENTRIES = 500
 
+// Implémente la logique de file name of.
 function fileNameOf(filePath: string): string {
   const segments = filePath.split(/[\\/]/)
   return segments[segments.length - 1] || filePath
 }
 
+// Implémente la logique de extension of.
 function extensionOf(filePath: string): string {
   const name = fileNameOf(filePath).toLocaleLowerCase()
   const dotIndex = name.lastIndexOf('.')
   return dotIndex === -1 ? '' : name.slice(dotIndex + 1)
 }
 
+// Implémente la logique de path is inside.
 function pathIsInside(parentPath: string, candidatePath: string): boolean {
   if (candidatePath === parentPath) {
     return true
@@ -339,6 +350,7 @@ function pathIsInside(parentPath: string, candidatePath: string): boolean {
   return boundary === '/' || boundary === '\\'
 }
 
+// Implémente la logique de active path of.
 function activePathOf(state: {
   activeFilePath: string | null
   secondaryFilePath: string | null
@@ -352,6 +364,7 @@ function activePathOf(state: {
   return state.activeFilePath
 }
 
+// Implémente la logique de pane for open file.
 function paneForOpenFile(state: {
   splitOpen: boolean
   activePane: EditorPane
@@ -359,6 +372,7 @@ function paneForOpenFile(state: {
   return state.splitOpen && state.activePane === 'secondary' ? 'secondary' : 'primary'
 }
 
+// Convertit ou normalise les données sous forme attendue pour to open file.
 function toOpenFile(filePath: string, file: FileContents): OpenFile {
   return {
     path: filePath,
@@ -373,6 +387,7 @@ function toOpenFile(filePath: string, file: FileContents): OpenFile {
   }
 }
 
+// Retourne ou charge les données nécessaires à persisted session.
 function readPersistedSession(): PersistedEditorSession | null {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY)
@@ -405,6 +420,7 @@ function readPersistedSession(): PersistedEditorSession | null {
   }
 }
 
+// Implémente la logique de language for path.
 export function languageForPath(filePath: string): string {
   const fileName = fileNameOf(filePath).toLocaleLowerCase()
   const specialLanguage = SPECIAL_LANGUAGES[fileName]
@@ -412,9 +428,39 @@ export function languageForPath(filePath: string): string {
     return specialLanguage
   }
 
-  return LANGUAGES_BY_EXTENSION[extensionOf(filePath)] ?? 'plaintext'
+  const extension = extensionOf(filePath)
+  return LANGUAGES_BY_EXTENSION[extension] ?? extensionLanguageMappings.get(extension) ?? 'plaintext'
 }
 
+export function registerExtensionLanguages(
+  languages: Array<{ languageId: string; contribution: ExtensionLanguageContribution }>
+): void {
+  extensionLanguageMappings.clear()
+  const resolvedExtensions = new Map<string, string | null>()
+  for (const { languageId, contribution } of languages) {
+    for (const extension of contribution.extensions) {
+      const normalizedExtension = extension.slice(1).toLocaleLowerCase()
+      if (!(normalizedExtension in LANGUAGES_BY_EXTENSION)) {
+        const existing = resolvedExtensions.get(normalizedExtension)
+        resolvedExtensions.set(
+          normalizedExtension,
+          existing === undefined || existing === languageId ? languageId : null
+        )
+      }
+    }
+  }
+  for (const [extension, languageId] of resolvedExtensions) {
+    if (languageId) extensionLanguageMappings.set(extension, languageId)
+  }
+  useEditorStore.setState((state) => ({
+    openFiles: state.openFiles.map((file) => ({
+      ...file,
+      language: languageForPath(file.path)
+    }))
+  }))
+}
+
+// Retourne ou charge les données nécessaires à error message.
 export function getErrorMessage(error: unknown): string {
   const rawMessage = error instanceof Error ? error.message : String(error)
   return rawMessage.replace(
@@ -423,6 +469,7 @@ export function getErrorMessage(error: unknown): string {
   )
 }
 
+// Convertit ou normalise les données sous forme attendue pour to tree nodes.
 function toTreeNodes(entries: FileEntry[]): FileTreeNode[] {
   return entries.map((entry) => ({
     ...entry,
@@ -432,6 +479,7 @@ function toTreeNodes(entries: FileEntry[]): FileTreeNode[] {
   }))
 }
 
+// Construit tree with expansion.
 async function buildTreeWithExpansion(
   entries: FileEntry[],
   previousNodes: FileTreeNode[]
@@ -465,6 +513,7 @@ async function buildTreeWithExpansion(
   )
 }
 
+// Met à jour tree node.
 function updateTreeNode(
   nodes: FileTreeNode[],
   targetPath: string,
@@ -484,6 +533,7 @@ function updateTreeNode(
   })
 }
 
+// Recherche tree node.
 function findTreeNode(nodes: FileTreeNode[], targetPath: string): FileTreeNode | null {
   for (const node of nodes) {
     if (node.path === targetPath) {
@@ -501,6 +551,7 @@ function findTreeNode(nodes: FileTreeNode[], targetPath: string): FileTreeNode |
   return null
 }
 
+// Construit reveal target.
 function makeRevealTarget(
   filePath: string,
   line: number,
@@ -517,10 +568,12 @@ function makeRevealTarget(
   }
 }
 
+// Implémente la logique de clamp setting.
 function clampSetting(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, Math.round(value)))
 }
 
+// Convertit ou normalise les données sous forme attendue pour settings.
 function normalizeSettings(input: unknown): EditorSettings {
   const candidate =
     input && typeof input === 'object'
@@ -538,11 +591,16 @@ function normalizeSettings(input: unknown): EditorSettings {
     typeof candidate.tabSize === 'number' && [2, 4, 8].includes(candidate.tabSize)
       ? candidate.tabSize
       : DEFAULT_SETTINGS.tabSize
+  const theme =
+    typeof candidate.theme === 'string' && candidate.theme.length > 0
+      ? candidate.theme
+      : DEFAULT_SETTINGS.theme
 
   return {
     fontSize,
     terminalFontSize,
     tabSize,
+    theme,
     wordWrap:
       typeof candidate.wordWrap === 'boolean'
         ? candidate.wordWrap
@@ -618,6 +676,7 @@ export const useEditorStore = create<EditorState>()(
       pendingReveal: null,
       searchFocusNonce: 0,
 
+// Implémente la logique de initialize.
       initialize: () => {
         if (get().initialized) {
           return Promise.resolve()
@@ -729,6 +788,7 @@ export const useEditorStore = create<EditorState>()(
         return initializePromise
       },
 
+// Ouvre workspace.
       openWorkspace: async () => {
         const dirtyCount = get().openFiles.reduce(
           (count, file) => count + (file.isDirty ? 1 : 0),
@@ -814,6 +874,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Retourne ou charge les données nécessaires à workspace trust.
       loadWorkspaceTrust: async (workspacePath) => {
         // Immediately set optimistic trust state based on current main-process decision
         // This avoids the 15-20s freeze while waiting for IPC + file I/O
@@ -852,6 +913,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Met à jour workspace trust.
       setWorkspaceTrust: async (decision) => {
         const workspacePath = get().workspace?.path
         if (!workspacePath) {
@@ -883,6 +945,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de refresh workspace.
       refreshWorkspace: async () => {
         const workspace = get().workspace
         if (!workspace) {
@@ -921,6 +984,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de refresh after workspace change.
       refreshAfterWorkspaceChange: async () => {
         const workspacePath = get().workspace?.path
         if (!workspacePath) {
@@ -1015,6 +1079,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Inverse directory.
       toggleDirectory: async (directoryPath) => {
         const workspace = get().workspace
         if (!workspace) {
@@ -1081,6 +1146,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Ouvre file.
       openFile: (filePath, line, column) => {
         const targetPane = paneForOpenFile(get())
         const existing = get().openFiles.find((file) => file.path === filePath)
@@ -1199,6 +1265,7 @@ export const useEditorStore = create<EditorState>()(
         return request
       },
 
+// Implémente la logique de activate file in pane.
       activateFileInPane: (filePath, pane) => {
         if (!get().openFiles.some((file) => file.path === filePath)) {
           return
@@ -1220,6 +1287,7 @@ export const useEditorStore = create<EditorState>()(
         )
       },
 
+// Met à jour active pane.
       setActivePane: (pane) => {
         const state = get()
         if (pane === 'secondary') {
@@ -1238,6 +1306,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Inverse split.
       toggleSplit: () => {
         const state = get()
         if (state.splitOpen) {
@@ -1259,6 +1328,7 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Ferme split.
       closeSplit: () => {
         const state = get()
         if (!state.splitOpen) {
@@ -1274,6 +1344,7 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Implémente la logique de reorder open files.
       reorderOpenFiles: (sourcePath, targetPath) => {
         if (sourcePath === targetPath) {
           return
@@ -1297,6 +1368,7 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Met à jour file content.
       updateFileContent: (filePath, content) => {
         set((state) => {
           if (
@@ -1328,6 +1400,34 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Met à jour active file language.
+      setActiveFileLanguage: (language) => {
+        const supportedLanguages = new Set([
+          'plaintext',
+          ...Object.values(LANGUAGES_BY_EXTENSION),
+          ...Object.values(SPECIAL_LANGUAGES),
+          ...extensionLanguageMappings.values()
+        ])
+        if (!supportedLanguages.has(language)) {
+          return
+        }
+
+        const state = get()
+        const filePath = activePathOf(state)
+        if (!filePath) {
+          return
+        }
+
+        set((current) => ({
+          openFiles: current.openFiles.map((file) =>
+            file.path === filePath && file.language !== language
+              ? { ...file, language }
+              : file
+          )
+        }))
+      },
+
+// Enregistre file.
       saveFile: (filePath) => {
         const previous = saveQueues.get(filePath) ?? Promise.resolve(true)
         const queuedSave = previous
@@ -1391,6 +1491,7 @@ export const useEditorStore = create<EditorState>()(
         return queuedSave
       },
 
+// Enregistre active file.
       saveActiveFile: async () => {
         const state = get()
         const activeFilePath = activePathOf(state)
@@ -1401,6 +1502,7 @@ export const useEditorStore = create<EditorState>()(
         return get().saveFile(activeFilePath)
       },
 
+// Enregistre all files.
       saveAllFiles: async () => {
         const dirtyFiles = get().openFiles.filter((file) => file.isDirty)
         if (dirtyFiles.length === 0) {
@@ -1418,6 +1520,7 @@ export const useEditorStore = create<EditorState>()(
         return allSaved && get().openFiles.every((file) => !file.isDirty)
       },
 
+// Ferme file.
       closeFile: async (filePath) => {
         const file = get().openFiles.find((candidate) => candidate.path === filePath)
         if (!file) {
@@ -1495,6 +1598,7 @@ export const useEditorStore = create<EditorState>()(
         get().appendOutput('info', `Fermé : ${file.name}`)
       },
 
+// Ferme active file.
       closeActiveFile: async () => {
         const activeFilePath = activePathOf(get())
         if (!activeFilePath) {
@@ -1504,6 +1608,7 @@ export const useEditorStore = create<EditorState>()(
         await get().closeFile(activeFilePath)
       },
 
+// Ferme all files.
       closeAllFiles: async () => {
         for (const file of [...get().openFiles]) {
           if (!get().openFiles.some((candidate) => candidate.path === file.path)) {
@@ -1518,22 +1623,27 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Met à jour sidebar view.
       setSidebarView: (view) => {
         set({ sidebarView: view, sidebarOpen: true })
       },
 
+// Inverse sidebar.
       toggleSidebar: () => {
         set((state) => ({ sidebarOpen: !state.sidebarOpen }))
       },
 
+// Met à jour sidebar width.
       setSidebarWidth: (width) => {
         set({ sidebarWidth: Math.max(180, Math.min(480, Math.round(width))) })
       },
 
+// Met à jour panel height.
       setPanelHeight: (height) => {
         set({ panelHeight: Math.max(160, Math.min(600, Math.round(height))) })
       },
 
+// Implémente la logique de focus search.
       focusSearch: () => {
         const state = get()
         set({
@@ -1543,26 +1653,32 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Met à jour panel open.
       setPanelOpen: (open) => {
         set({ panelOpen: open })
       },
 
+// Ouvre settings.
       openSettings: () => {
-        set({ settingsPanelOpen: true })
+        set({ sidebarView: 'settings', sidebarOpen: true, settingsPanelOpen: false })
       },
 
+// Ferme settings.
       closeSettings: () => {
         set({ settingsPanelOpen: false })
       },
 
+// Inverse panel.
       togglePanel: () => {
         set((state) => ({ panelOpen: !state.panelOpen }))
       },
 
+// Met à jour panel view.
       setPanelView: (view) => {
         set({ panelView: view, panelOpen: true })
       },
 
+// Inverse terminal.
       toggleTerminal: () => {
         set((state) =>
           state.panelOpen && state.panelView === 'terminal'
@@ -1571,20 +1687,30 @@ export const useEditorStore = create<EditorState>()(
         )
       },
 
+// Implémente la logique de show panel.
       showPanel: (view) => {
-        set({ panelOpen: true, panelView: view })
+        set((state) => ({
+          panelOpen: true,
+          panelView: view,
+          panelHeight: view === 'web-preview' && state.panelHeight < 360
+            ? 420
+            : state.panelHeight
+        }))
       },
 
+// Ouvre command palette.
       openCommandPalette: (mode) => {
         set({ commandPaletteOpen: true, commandPaletteMode: mode })
       },
 
+// Ferme command palette.
       closeCommandPalette: () => {
         if (get().commandPaletteOpen) {
           set({ commandPaletteOpen: false })
         }
       },
 
+// Implémente la logique de begin create file.
       beginCreateFile: (parentPath) => {
         if (!get().workspace) {
           return
@@ -1603,6 +1729,7 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Implémente la logique de begin create folder.
       beginCreateFolder: (parentPath) => {
         if (!get().workspace) {
           return
@@ -1621,6 +1748,7 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Implémente la logique de begin rename.
       beginRename: (targetPath) => {
         const node = findTreeNode(get().tree, targetPath)
         const name = node?.name ?? fileNameOf(targetPath)
@@ -1637,6 +1765,7 @@ export const useEditorStore = create<EditorState>()(
         })
       },
 
+// Ferme file dialog.
       closeFileDialog: () => {
         const dialog = get().fileDialog
         if (dialog && !dialog.isSubmitting) {
@@ -1644,6 +1773,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Met à jour file dialog value.
       updateFileDialogValue: (value) => {
         set((state) =>
           state.fileDialog
@@ -1658,6 +1788,7 @@ export const useEditorStore = create<EditorState>()(
         )
       },
 
+// Implémente la logique de submit file dialog.
       submitFileDialog: async () => {
         const dialog = get().fileDialog
         if (!dialog || dialog.isSubmitting) {
@@ -1695,6 +1826,7 @@ export const useEditorStore = create<EditorState>()(
             const oldPath = dialog.targetPath
             resultPath = await window.electronAPI.workspace.rename(oldPath, name)
             set((state) => {
+// Implémente la logique de remap.
               const remap = (candidate: string): string =>
                 pathIsInside(oldPath, candidate)
                   ? `${resultPath}${candidate.slice(oldPath.length)}`
@@ -1766,6 +1898,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Supprime entry.
       deleteEntry: async (targetPath) => {
         const state = get()
         const node = findTreeNode(state.tree, targetPath)
@@ -1833,6 +1966,7 @@ export const useEditorStore = create<EditorState>()(
         void get().refreshGitStatus()
       },
 
+// Implémente la logique de append output.
       appendOutput: (level, message) => {
         const trimmed = message.trim()
         if (!trimmed) {
@@ -1852,10 +1986,12 @@ export const useEditorStore = create<EditorState>()(
         }))
       },
 
+// Efface output.
       clearOutput: () => {
         set({ outputEntries: [] })
       },
 
+// Implémente la logique de persist session.
       persistSession: () => {
         const state = get()
         if (!state.initialized) {
@@ -1887,6 +2023,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Met à jour cursor.
       setCursor: (cursor) => {
         const current = get().cursor
         if (
@@ -1900,6 +2037,7 @@ export const useEditorStore = create<EditorState>()(
         set({ cursor })
       },
 
+// Implémente la logique de refresh git status.
       refreshGitStatus: async () => {
         const workspace = get().workspace
         if (!workspace) {
@@ -1943,10 +2081,12 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Met à jour git message.
       setGitMessage: (message) => {
         set({ gitMessage: message.slice(0, 10_000) })
       },
 
+// Implémente la logique de stage git paths.
       stageGitPaths: async (paths) => {
         if (paths.length === 0) {
           return
@@ -1961,6 +2101,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de unstage git paths.
       unstageGitPaths: async (paths) => {
         if (paths.length === 0) {
           return
@@ -1975,6 +2116,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de stage all git changes.
       stageAllGitChanges: async () => {
         set({ gitBusy: true, gitError: null })
         try {
@@ -1986,6 +2128,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de unstage all git changes.
       unstageAllGitChanges: async () => {
         set({ gitBusy: true, gitError: null })
         try {
@@ -1997,6 +2140,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de commit git changes.
       commitGitChanges: async () => {
         const message = get().gitMessage.trim()
         if (!message) {
@@ -2017,6 +2161,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Retourne ou charge les données nécessaires à git branches.
       loadGitBranches: async () => {
         const workspace = get().workspace
         if (!workspace) {
@@ -2035,6 +2180,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Implémente la logique de checkout git branch.
       checkoutGitBranch: async (branch) => {
         set({ gitBusy: true, gitError: null })
         try {
@@ -2048,6 +2194,7 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Ouvre git diff.
       openGitDiff: async (filePath, staged) => {
         set({ gitDiffLoading: true, gitError: null })
         try {
@@ -2058,22 +2205,26 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+// Ferme git diff.
       closeGitDiff: () => {
         set({ gitDiff: null, gitDiffLoading: false })
       },
 
+// Efface reveal.
       clearReveal: () => {
         if (get().pendingReveal) {
           set({ pendingReveal: null })
         }
       },
 
+// Implémente la logique de dismiss error.
       dismissError: () => {
         if (get().error) {
           set({ error: null })
         }
       },
 
+// Met à jour settings.
       updateSettings: (settings) => {
         set((state) => ({
           settings: normalizeSettings({
@@ -2083,6 +2234,7 @@ export const useEditorStore = create<EditorState>()(
         }))
       },
 
+// Réinitialise settings.
       resetSettings: () => {
         set({ settings: { ...DEFAULT_SETTINGS } })
       }
@@ -2091,6 +2243,7 @@ export const useEditorStore = create<EditorState>()(
       name: 'cami:editor-preferences',
       version: 1,
       storage: createJSONStorage(() => localStorage),
+// Implémente la logique de partialize.
       partialize: (state) => ({
         settings: state.settings,
         sidebarView: state.sidebarView,
@@ -2100,6 +2253,7 @@ export const useEditorStore = create<EditorState>()(
         panelView: state.panelView,
         panelHeight: state.panelHeight
       }),
+// Implémente la logique de merge.
       merge: (persistedState, currentState) => {
         const persisted = persistedState as
           | Partial<

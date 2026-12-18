@@ -203,6 +203,7 @@ const BUILTIN_DEFINITIONS: DefaultDefinition[] = [
   }
 ]
 
+/** Implémente l’opération « path Is Inside ». */
 function pathIsInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate)
   return (
@@ -211,17 +212,20 @@ function pathIsInside(root: string, candidate: string): boolean {
   )
 }
 
+/** Implémente l’opération « as Record ». */
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
 }
 
+/** Implémente l’opération « error Code ». */
 function errorCode(error: unknown): string | null {
   const record = asRecord(error)
   return typeof record?.code === 'string' ? record.code : null
 }
 
+/** Lit String Record. */
 function readStringRecord(value: unknown): Record<string, string> {
   const record = asRecord(value)
   if (!record) {
@@ -244,6 +248,7 @@ function readStringRecord(value: unknown): Record<string, string> {
   return result
 }
 
+/** Lit String Array. */
 function readStringArray(value: unknown, maximum: number): string[] {
   if (!Array.isArray(value)) {
     return []
@@ -259,6 +264,7 @@ function readStringArray(value: unknown, maximum: number): string[] {
     .slice(0, maximum)
 }
 
+/** Normalise Language Id. */
 function normalizeLanguageId(value: unknown): string | null {
   return typeof value === 'string' &&
     value.length > 0 &&
@@ -268,6 +274,7 @@ function normalizeLanguageId(value: unknown): string | null {
     : null
 }
 
+/** Normalise Server Id. */
 function normalizeServerId(value: unknown): string | null {
   return typeof value === 'string' &&
     /^[A-Za-z0-9._-]{1,80}$/.test(value)
@@ -275,6 +282,7 @@ function normalizeServerId(value: unknown): string | null {
     : null
 }
 
+/** Normalise Position. */
 function normalizePosition(value: unknown): LspPosition | null {
   const record = asRecord(value)
   const line = record?.line
@@ -294,6 +302,7 @@ function normalizePosition(value: unknown): LspPosition | null {
   return { line, character }
 }
 
+/** Normalise Range. */
 function normalizeRange(value: unknown): LspRange | null {
   const record = asRecord(value)
   const start = normalizePosition(record?.start)
@@ -301,6 +310,7 @@ function normalizeRange(value: unknown): LspRange | null {
   return start && end ? { start, end } : null
 }
 
+/** Normalise Text Edits. */
 function normalizeTextEdits(value: unknown): LspTextEdit[] {
   if (!Array.isArray(value)) {
     return []
@@ -318,6 +328,7 @@ function normalizeTextEdits(value: unknown): LspTextEdit[] {
   return edits
 }
 
+/** Normalise Completion Range. */
 function normalizeCompletionRange(value: unknown): LspRange | null {
   const record = asRecord(value)
   if (!record) {
@@ -332,6 +343,7 @@ function normalizeCompletionRange(value: unknown): LspRange | null {
   return null
 }
 
+/** Implémente l’opération « documentation Text ». */
 function documentationText(value: unknown): string | null {
   if (typeof value === 'string') {
     return value.slice(0, 16_384)
@@ -343,6 +355,7 @@ function documentationText(value: unknown): string | null {
   return null
 }
 
+/** Implémente l’opération « hover Text ». */
 function hoverText(value: unknown): string {
   if (typeof value === 'string') {
     return value
@@ -363,6 +376,7 @@ function hoverText(value: unknown): string {
   return typeof record?.value === 'string' ? record.value : ''
 }
 
+/** Normalise Diagnostic. */
 function normalizeDiagnostic(value: unknown): LspDiagnostic | null {
   const record = asRecord(value) as DiagnosticPayload | null
   const range = normalizeRange(record?.range)
@@ -385,6 +399,7 @@ function normalizeDiagnostic(value: unknown): LspDiagnostic | null {
   return { range, severity, message, source, code }
 }
 
+/** Normalise Document Symbol. */
 function normalizeDocumentSymbol(value: unknown): LspDocumentSymbol | null {
   const record = asRecord(value) as SymbolPayload | null
   const name = typeof record?.name === 'string' ? record.name.slice(0, 512) : null
@@ -428,6 +443,7 @@ export class LanguageServerProcess {
   private stopped = false
   private initialized = false
 
+  /** Initialise une instance et ses dépendances. */
   constructor(
     definition: ServerDefinition,
     root: string,
@@ -493,14 +509,17 @@ export class LanguageServerProcess {
     })
   }
 
+  /** Détermine si Running. */
   get isRunning(): boolean {
     return this.initialized && !this.stopped
   }
 
+  /** Implémente l’opération « status Snapshot ». */
   get statusSnapshot(): LspServerStatus {
     return { ...this.status }
   }
 
+  /** Implémente l’opération « initialize ». */
   async initialize(): Promise<void> {
     const params = {
       processId: process.pid,
@@ -596,6 +615,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Arrête stop. */
   stop(): void {
     if (this.stopped) {
       return
@@ -629,6 +649,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Ouvre Document. */
   openDocument(filePath: string, languageId: string, version: number, text: string): void {
     if (!this.isRunning) {
       return
@@ -651,6 +672,7 @@ export class LanguageServerProcess {
     })
   }
 
+  /** Implémente l’opération « change Document ». */
   changeDocument(filePath: string, version: number, text: string): void {
     if (!this.isRunning) {
       return
@@ -673,6 +695,7 @@ export class LanguageServerProcess {
     })
   }
 
+  /** Implémente l’opération « save Document ». */
   saveDocument(filePath: string): void {
     if (!this.isRunning) {
       return
@@ -682,6 +705,7 @@ export class LanguageServerProcess {
     })
   }
 
+  /** Ferme Document. */
   closeDocument(filePath: string): void {
     if (!this.documents.has(filePath)) {
       return
@@ -694,10 +718,12 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Détermine si Document. */
   hasDocument(filePath: string): boolean {
     return this.documents.has(filePath)
   }
 
+  /** Envoie une requête pour request. */
   request<T = unknown>(
     method: string,
     params: unknown,
@@ -738,12 +764,14 @@ export class LanguageServerProcess {
     })
   }
 
+  /** Implémente l’opération « notify ». */
   notify(method: string, params: unknown): void {
     if (!this.stopped) {
       this.sendNotification(method, params)
     }
   }
 
+  /** Envoie send Notification. */
   private sendNotification(method: string, params: unknown): void {
     try {
       this.writeFrame(
@@ -758,12 +786,14 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Écrit Frame. */
   private writeFrame(payload: string): void {
     const body = Buffer.from(payload, 'utf8')
     const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii')
     this.child.stdin.write(Buffer.concat([header, body]))
   }
 
+  /** Implémente l’opération « receive ». */
   private receive(chunk: Buffer): void {
     this.receiveBuffer = Buffer.concat([this.receiveBuffer, chunk])
     if (this.receiveBuffer.length > MAX_INCOMING_MESSAGE_BYTES) {
@@ -802,6 +832,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Traite handle Message. */
   private handleMessage(raw: string): void {
     let message: unknown
     try {
@@ -850,6 +881,7 @@ export class LanguageServerProcess {
     pending.resolve(record.result)
   }
 
+  /** Traite handle Server Request. */
   private async handleServerRequest(
     id: unknown,
     method: unknown,
@@ -912,6 +944,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Traite handle Notification. */
   private handleNotification(method: string, params: unknown): void {
     if (method === 'textDocument/publishDiagnostics') {
       const record = asRecord(params)
@@ -965,6 +998,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Implémente l’opération « uri To Path ». */
   private uriToPath(uri: string): string | null {
     if (!uri.startsWith('file:')) {
       return null
@@ -977,6 +1011,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Implémente l’opération « receive Stderr ». */
   private receiveStderr(chunk: string): void {
     this.stderrBuffer += chunk
     if (this.stderrBuffer.length > MAX_STDERR_PREVIEW) {
@@ -997,6 +1032,7 @@ export class LanguageServerProcess {
     }
   }
 
+  /** Implémente l’opération « log Error ». */
   private logError(message: string): void {
     this.onLog({
       serverId: this.definition.id,
@@ -1005,6 +1041,7 @@ export class LanguageServerProcess {
     })
   }
 
+  /** Implémente l’opération « fail ». */
   private fail(message: string): void {
     if (this.stopped) {
       return
@@ -1031,10 +1068,12 @@ export class LspManager {
     null
   private root: string | null = null
 
+  /** Initialise une instance et ses dépendances. */
   constructor(send: (channel: string, payload: unknown) => void) {
     this.send = send
   }
 
+  /** Définit Workspace. */
   setWorkspace(root: string): void {
     this.stopAll()
     this.root = root
@@ -1044,6 +1083,7 @@ export class LspManager {
     this.send('lsp:status', { servers: [] } satisfies LspStatusEvent)
   }
 
+  /** Implémente l’opération « reload Workspace Configuration ». */
   reloadWorkspaceConfiguration(): void {
     if (!this.root) {
       return
@@ -1055,6 +1095,7 @@ export class LspManager {
     this.send('lsp:status', { servers: [] } satisfies LspStatusEvent)
   }
 
+  /** Libère les ressources de dispose. */
   async dispose(): Promise<void> {
     this.stopAll()
     this.root = null
@@ -1063,6 +1104,7 @@ export class LspManager {
     this.failureTimes.clear()
   }
 
+  /** Arrête All. */
   private stopAll(): void {
     for (const server of this.servers.values()) {
       server.stop()
@@ -1071,18 +1113,21 @@ export class LspManager {
     this.startPromises.clear()
   }
 
+  /** Obtient Statuses. */
   getStatuses(): LspServerStatus[] {
     return [...this.statuses.values()]
       .map((status) => ({ ...status }))
       .sort((left, right) => left.label.localeCompare(right.label, 'fr'))
   }
 
+  /** Implémente l’opération « publish Statuses ». */
   private publishStatuses(): void {
     this.send('lsp:status', {
       servers: this.getStatuses()
     } satisfies LspStatusEvent)
   }
 
+  /** Met à jour update Status. */
   private updateStatus(status: LspServerStatus): void {
     if (!this.root) {
       return
@@ -1094,6 +1139,7 @@ export class LspManager {
     this.publishStatuses()
   }
 
+  /** Implémente l’opération « load Definitions ». */
   private async loadDefinitions(root: string): Promise<{
     definitions: ServerDefinition[]
     configError: string | null
@@ -1198,6 +1244,7 @@ export class LspManager {
     return { definitions, configError }
   }
 
+  /** Implémente l’opération « definition For Language ». */
   private definitionForLanguage(
     definitions: ServerDefinition[],
     languageId: string
@@ -1211,6 +1258,7 @@ export class LspManager {
     return definitions.find((definition) => definition.languages.includes(languageId)) ?? null
   }
 
+  /** Résout Command. */
   private async resolveCommand(
     definition: ServerDefinition
   ): Promise<{ command: string; args: string[] } | null> {
@@ -1226,6 +1274,7 @@ export class LspManager {
     return null
   }
 
+  /** Implémente l’opération « ensure ». */
   async ensure(languageIdInput: string, filePath: string): Promise<LspEnsureResult> {
     const languageId = normalizeLanguageId(languageIdInput)
     const root = this.root
@@ -1313,6 +1362,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « valid Language Without Server ». */
   private validLanguageWithoutServer(languageId: string): string {
     if (['javascript', 'typescript', 'json', 'css', 'scss', 'less', 'html'].includes(languageId)) {
       return 'Ce langage utilise les services intégrés de Monaco.'
@@ -1320,6 +1370,7 @@ export class LspManager {
     return `Aucun serveur de langage n’est configuré pour « ${languageId} ».`
   }
 
+  /** Démarre Server. */
   private async startServer(
     definition: ServerDefinition,
     root: string,
@@ -1419,6 +1470,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « did Open ». */
   didOpen(filePath: string, languageId: string, version: number, text: string): void {
     const server = this.serverForDocument(filePath, languageId)
     if (!server) {
@@ -1438,6 +1490,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « did Change ». */
   didChange(filePath: string, version: number, text: string): void {
     const server = [...this.servers.values()].find((candidate) => candidate.hasDocument(filePath))
     if (!server || typeof version !== 'number' || !Number.isInteger(version)) {
@@ -1446,16 +1499,19 @@ export class LspManager {
     server.changeDocument(filePath, version, text)
   }
 
+  /** Implémente l’opération « did Save ». */
   didSave(filePath: string): void {
     const server = [...this.servers.values()].find((candidate) => candidate.hasDocument(filePath))
     server?.saveDocument(filePath)
   }
 
+  /** Implémente l’opération « did Close ». */
   didClose(filePath: string): void {
     const server = [...this.servers.values()].find((candidate) => candidate.hasDocument(filePath))
     server?.closeDocument(filePath)
   }
 
+  /** Implémente l’opération « server For Document ». */
   private serverForDocument(
     filePath: string,
     languageId?: string
@@ -1471,6 +1527,7 @@ export class LspManager {
     return matching[0] ?? null
   }
 
+  /** Implémente l’opération « server For Request ». */
   private serverForRequest(filePath: string): LanguageServerProcess | null {
     return (
       [...this.servers.values()].find(
@@ -1479,6 +1536,7 @@ export class LspManager {
     )
   }
 
+  /** Envoie une requête pour request For File. */
   private async requestForFile<T>(
     filePath: string,
     method: string,
@@ -1501,6 +1559,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « text Document Position ». */
   private textDocumentPosition(filePath: string, positionInput: unknown): {
     textDocument: { uri: string }
     position: LspPosition
@@ -1515,6 +1574,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « hover ». */
   async hover(filePath: string, positionInput: unknown): Promise<LspHover | null> {
     const position = this.textDocumentPosition(filePath, positionInput)
     if (!position) {
@@ -1537,6 +1597,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « completion ». */
   async completion(
     filePath: string,
     positionInput: unknown,
@@ -1606,6 +1667,7 @@ export class LspManager {
     return items
   }
 
+  /** Implémente l’opération « definition ». */
   async definition(filePath: string, positionInput: unknown): Promise<LspLocation[]> {
     const position = this.textDocumentPosition(filePath, positionInput)
     if (!position) {
@@ -1615,6 +1677,7 @@ export class LspManager {
     return this.normalizeLocations(result, 100)
   }
 
+  /** Implémente l’opération « references ». */
   async references(filePath: string, positionInput: unknown): Promise<LspLocation[]> {
     const position = this.textDocumentPosition(filePath, positionInput)
     if (!position) {
@@ -1627,6 +1690,7 @@ export class LspManager {
     return this.normalizeLocations(result, MAX_REFERENCES)
   }
 
+  /** Normalise Locations. */
   private normalizeLocations(value: unknown, limit: number): LspLocation[] {
     if (!Array.isArray(value)) {
       return []
@@ -1658,6 +1722,7 @@ export class LspManager {
     return locations
   }
 
+  /** Implémente l’opération « uri To Root Path ». */
   private uriToRootPath(uri: string): string | null {
     if (!this.root || !uri.startsWith('file:')) {
       return null
@@ -1670,6 +1735,7 @@ export class LspManager {
     }
   }
 
+  /** Implémente l’opération « document Symbols ». */
   async documentSymbols(filePath: string): Promise<LspDocumentSymbol[]> {
     if (!this.root || !pathIsInside(this.root, filePath)) {
       return []
@@ -1686,6 +1752,7 @@ export class LspManager {
       .filter((symbol): symbol is LspDocumentSymbol => symbol !== null)
   }
 
+  /** Implémente l’opération « workspace Symbols ». */
   async workspaceSymbols(queryInput: unknown): Promise<LspWorkspaceSymbol[]> {
     const query = typeof queryInput === 'string' ? queryInput.slice(0, 200) : ''
     if (!this.root) {
@@ -1736,6 +1803,7 @@ export class LspManager {
     return results.flat().slice(0, MAX_WORKSPACE_SYMBOLS)
   }
 
+  /** Implémente l’opération « formatting ». */
   async formatting(
     filePath: string,
     tabSize: number,
@@ -1754,6 +1822,7 @@ export class LspManager {
     return normalizeTextEdits(result)
   }
 
+  /** Implémente l’opération « rename ». */
   async rename(
     filePath: string,
     positionInput: unknown,
@@ -1802,6 +1871,7 @@ export class LspManager {
     return changes.length > 0 ? { changes } : null
   }
 
+  /** Implémente l’opération « signature Help ». */
   async signatureHelp(
     filePath: string,
     positionInput: unknown

@@ -37,6 +37,7 @@ const openingDocuments = new Set<string>()
 const failedLanguages = new Set<string>()
 const documentTimers = new Map<string, number>()
 
+// Convertit ou normalise les données sous forme attendue pour to monaco range.
 function toMonacoRange(range: LspRange): monaco.Range {
   return new monaco.Range(
     range.start.line + 1,
@@ -46,6 +47,7 @@ function toMonacoRange(range: LspRange): monaco.Range {
   )
 }
 
+// Convertit ou normalise les données sous forme attendue pour to lsp position.
 function toLspPosition(position: monaco.Position): { line: number; character: number } {
   return {
     line: Math.max(0, position.lineNumber - 1),
@@ -53,6 +55,7 @@ function toLspPosition(position: monaco.Position): { line: number; character: nu
   }
 }
 
+// Convertit ou normalise les données sous forme attendue pour to model path.
 function toModelPath(model: monaco.editor.ITextModel): string | null {
   if (model.uri.scheme !== 'file') {
     return null
@@ -60,10 +63,12 @@ function toModelPath(model: monaco.editor.ITextModel): string | null {
   return model.uri.fsPath
 }
 
+// Implémente la logique de markdown.
 function markdown(value: string): monaco.IMarkdownString {
   return { value, isTrusted: false }
 }
 
+// Implémente la logique de completion kind.
 function completionKind(kind: number): monaco.languages.CompletionItemKind {
   switch (kind) {
     case 2:
@@ -119,6 +124,7 @@ function completionKind(kind: number): monaco.languages.CompletionItemKind {
   }
 }
 
+// Implémente la logique de symbol kind.
 function symbolKind(kind: number): monaco.languages.SymbolKind {
   switch (kind) {
     case 2:
@@ -176,6 +182,7 @@ function symbolKind(kind: number): monaco.languages.SymbolKind {
   }
 }
 
+// Convertit ou normalise les données sous forme attendue pour to monaco document symbols.
 function toMonacoDocumentSymbols(
   symbols: LspDocumentSymbol[]
 ): monaco.languages.DocumentSymbol[] {
@@ -190,6 +197,7 @@ function toMonacoDocumentSymbols(
   }))
 }
 
+// Convertit ou normalise les données sous forme attendue pour to monaco text edits.
 function toMonacoTextEdits(edits: LspTextEdit[]): monaco.languages.TextEdit[] {
   return edits.map((edit) => ({
     range: toMonacoRange(edit.range),
@@ -197,6 +205,7 @@ function toMonacoTextEdits(edits: LspTextEdit[]): monaco.languages.TextEdit[] {
   }))
 }
 
+// Implémente la logique de markers for diagnostics.
 function markersForDiagnostics(diagnostics: LspDiagnostic[]): monaco.editor.IMarkerData[] {
   const severityMap: Record<number, monaco.MarkerSeverity> = {
     1: monaco.MarkerSeverity.Error,
@@ -220,6 +229,7 @@ function markersForDiagnostics(diagnostics: LspDiagnostic[]): monaco.editor.IMar
   }))
 }
 
+// Implémente la logique de apply diagnostics.
 function applyDiagnostics(path: string): void {
   const model = monaco.editor.getModel(monaco.Uri.file(path))
   if (!model || model.isDisposed()) {
@@ -229,6 +239,7 @@ function applyDiagnostics(path: string): void {
   monaco.editor.setModelMarkers(model, MARKER_OWNER, markersForDiagnostics(diagnostics))
 }
 
+// Efface diagnostics.
 function clearDiagnostics(path: string): void {
   useLanguageStore.getState().clearDiagnostics(path)
   const model = monaco.editor.getModel(monaco.Uri.file(path))
@@ -237,6 +248,7 @@ function clearDiagnostics(path: string): void {
   }
 }
 
+// Implémente la logique de append language output.
 function appendLanguageOutput(level: 'info' | 'warning' | 'error', message: string): void {
   const outputLevel = level === 'error' ? 'error' : level === 'warning' ? 'warning' : 'info'
   useEditorStore
@@ -244,6 +256,7 @@ function appendLanguageOutput(level: 'info' | 'warning' | 'error', message: stri
     .appendOutput(outputLevel, `[Langage] ${message.slice(0, 16_000)}`)
 }
 
+// Initialise ou enregistre provider.
 function registerProvider(
   languages: string[],
   register: (language: string) => monaco.IDisposable
@@ -258,6 +271,7 @@ function registerProvider(
   }
 }
 
+// Implémente la logique de install providers for.
 function installProvidersFor(server: LspServerStatus): void {
   if (server.state !== 'running' || server.languages.length === 0) {
     return
@@ -265,6 +279,7 @@ function installProvidersFor(server: LspServerStatus): void {
 
   registerProvider(server.languages, (language) => {
     const hover = monaco.languages.registerHoverProvider(language, {
+// Implémente la logique de provide hover.
       async provideHover(model, position) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -287,6 +302,7 @@ function installProvidersFor(server: LspServerStatus): void {
 
     const completion = monaco.languages.registerCompletionItemProvider(language, {
       triggerCharacters: ['.', ':', '/', '"', "'", '(', '<', '@', '#', '$'],
+// Implémente la logique de provide completion items.
       async provideCompletionItems(model, position, context) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -344,6 +360,7 @@ function installProvidersFor(server: LspServerStatus): void {
     })
 
     const definition = monaco.languages.registerDefinitionProvider(language, {
+// Implémente la logique de provide definition.
       async provideDefinition(model, position) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -388,6 +405,7 @@ function installProvidersFor(server: LspServerStatus): void {
     })
 
     const references = monaco.languages.registerReferenceProvider(language, {
+// Implémente la logique de provide references.
       async provideReferences(model, position) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -409,6 +427,7 @@ function installProvidersFor(server: LspServerStatus): void {
     })
 
     const documentSymbols = monaco.languages.registerDocumentSymbolProvider(language, {
+// Implémente la logique de provide document symbols.
       async provideDocumentSymbols(model) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -429,6 +448,7 @@ function installProvidersFor(server: LspServerStatus): void {
     })
 
     const formatting = monaco.languages.registerDocumentFormattingEditProvider(language, {
+// Implémente la logique de provide document formatting edits.
       async provideDocumentFormattingEdits(model, options) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -454,6 +474,7 @@ function installProvidersFor(server: LspServerStatus): void {
     })
 
     const rename = monaco.languages.registerRenameProvider(language, {
+// Implémente la logique de provide rename edits.
       async provideRenameEdits(model, position, newName) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -493,6 +514,7 @@ function installProvidersFor(server: LspServerStatus): void {
     const signatureHelp = monaco.languages.registerSignatureHelpProvider(language, {
       signatureHelpTriggerCharacters: ['(', ',', '<'],
       signatureHelpRetriggerCharacters: [','],
+// Implémente la logique de provide signature help.
       async provideSignatureHelp(model, position) {
         const filePath = toModelPath(model)
         if (!filePath) {
@@ -529,6 +551,7 @@ function installProvidersFor(server: LspServerStatus): void {
               activeSignature,
               activeParameter: active?.activeParameter ?? 0
             },
+// Implémente la logique de dispose.
             dispose: () => undefined
           }
         } catch {
@@ -544,6 +567,7 @@ function installProvidersFor(server: LspServerStatus): void {
         .join(',')
     )
     return {
+// Implémente la logique de dispose.
       dispose: () => {
         hover.dispose()
         completion.dispose()
@@ -558,6 +582,7 @@ function installProvidersFor(server: LspServerStatus): void {
   })
 }
 
+// Implémente la logique de install language services.
 export function installLanguageServices(): void {
   if (installed) {
     return
@@ -618,16 +643,19 @@ export function installLanguageServices(): void {
   }
 }
 
+// Indique si sync documents.
 function canSyncDocuments(): boolean {
   return Boolean(useEditorStore.getState().workspace)
 }
 
+// Implémente la logique de current open file.
 function currentOpenFile(filePath: string): OpenFile | null {
   return (
     useEditorStore.getState().openFiles.find((file) => file.path === filePath) ?? null
   )
 }
 
+// Ouvre document.
 async function openDocument(file: OpenFile): Promise<void> {
   if (
     !canSyncDocuments() ||
@@ -682,6 +710,7 @@ async function openDocument(file: OpenFile): Promise<void> {
   }
 }
 
+// Implémente la logique de schedule document flush.
 function scheduleDocumentFlush(filePath: string): void {
   const existing = documentTimers.get(filePath)
   if (existing !== undefined) {
@@ -694,6 +723,7 @@ function scheduleDocumentFlush(filePath: string): void {
   documentTimers.set(filePath, timer)
 }
 
+// Implémente la logique de flush document.
 async function flushDocument(filePath: string): Promise<void> {
   const document = openDocuments.get(filePath)
   if (!document) {
@@ -723,6 +753,7 @@ async function flushDocument(filePath: string): Promise<void> {
   }
 }
 
+// Ferme document.
 async function closeDocument(filePath: string, notifyServer: boolean): Promise<void> {
   const timer = documentTimers.get(filePath)
   if (timer !== undefined) {
@@ -742,6 +773,7 @@ async function closeDocument(filePath: string, notifyServer: boolean): Promise<v
   useLanguageStore.getState().clearSymbols(filePath)
 }
 
+// Implémente la logique de reload open language services.
 export async function reloadOpenLanguageServices(): Promise<void> {
   const files = useEditorStore.getState().openFiles
   await Promise.all(
@@ -751,6 +783,7 @@ export async function reloadOpenLanguageServices(): Promise<void> {
   await Promise.all(files.map((file) => openDocument(file)))
 }
 
+// Ouvre documents for languages.
 export async function openDocumentsForLanguages(languages: Set<string>): Promise<void> {
   if (!canSyncDocuments()) {
     return
@@ -763,6 +796,7 @@ export async function openDocumentsForLanguages(languages: Set<string>): Promise
   }
 }
 
+// Réinitialise language documents.
 export function resetLanguageDocuments(notifyServer: boolean): void {
   for (const filePath of [...documentTimers.keys()]) {
     window.clearTimeout(documentTimers.get(filePath) ?? 0)
@@ -778,6 +812,7 @@ export function resetLanguageDocuments(notifyServer: boolean): void {
   failedLanguages.clear()
 }
 
+// Implémente la logique de use language document sync.
 export function useLanguageDocumentSync(): void {
   const openFiles = useEditorStore((state) => state.openFiles)
   const workspacePath = useEditorStore((state) => state.workspace?.path ?? null)
@@ -825,6 +860,7 @@ export function useLanguageDocumentSync(): void {
   }, [workspacePath])
 }
 
+// Implémente la logique de use active document symbols.
 export function useActiveDocumentSymbols(): void {
   const activePath = useEditorStore((state) => state.activeFilePath)
   const activeFile = useEditorStore((state) =>
@@ -876,6 +912,7 @@ export function useActiveDocumentSymbols(): void {
   ])
 }
 
+// Implémente la logique de document symbols with fallback.
 export async function documentSymbolsWithFallback(
   filePath: string
 ): Promise<LspDocumentSymbol[]> {
@@ -894,6 +931,7 @@ export async function documentSymbolsWithFallback(
   return fallbackDocumentSymbols(file.content, file.language)
 }
 
+// Efface language path.
 export function clearLanguagePath(path: string): void {
   clearDiagnostics(path)
   useLanguageStore.getState().clearSymbols(path)

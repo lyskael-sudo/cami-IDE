@@ -74,6 +74,7 @@ interface TaskFile {
 
 type SendEvent = (owner: WebContents, channel: string, payload: unknown) => void
 
+/** Implémente l’opération « path Is Inside ». */
 function pathIsInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate)
   return (
@@ -82,6 +83,7 @@ function pathIsInside(root: string, candidate: string): boolean {
   )
 }
 
+/** Développe expand Task String. */
 function expandTaskString(
   value: string,
   root: string,
@@ -122,6 +124,7 @@ function expandTaskString(
   })
 }
 
+/** Développe expand Task Record. */
 function expandTaskRecord(
   value: Record<string, string>,
   root: string,
@@ -135,12 +138,14 @@ function expandTaskRecord(
   )
 }
 
+/** Implémente l’opération « safe String ». */
 function safeString(value: unknown, maximum: number): string | null {
   return typeof value === 'string' && value.length > 0 && value.length <= maximum
     ? value
     : null
 }
 
+/** Lit Group. */
 function readGroup(value: unknown): string {
   if (typeof value === 'string' && value.length <= 80) {
     return value
@@ -154,6 +159,7 @@ function readGroup(value: unknown): string {
   return 'tâche'
 }
 
+/** Lit String Record. */
 function readStringRecord(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return {}
@@ -175,6 +181,7 @@ function readStringRecord(value: unknown): Record<string, string> {
   return result
 }
 
+/** Lit Json File. */
 async function readJsonFile(filePath: string): Promise<unknown> {
   const stats = await fs.stat(filePath)
   if (!stats.isFile() || stats.size > MAX_CONFIG_BYTES) {
@@ -194,6 +201,7 @@ async function readJsonFile(filePath: string): Promise<unknown> {
   }
 }
 
+/** Implémente l’opération « exists ». */
 async function exists(filePath: string): Promise<boolean> {
   try {
     return (await fs.stat(filePath)).isFile()
@@ -202,14 +210,17 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+/** Implémente l’opération « quote Posix ». */
 function quotePosix(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
+/** Implémente l’opération « quote Windows ». */
 function quoteWindows(value: string): string {
   return `"${value.replace(/"/g, '""')}"`
 }
 
+/** Implémente l’opération « shell Invocation ». */
 function shellInvocation(command: string, args: string[]): {
   command: string
   args: string[]
@@ -227,6 +238,7 @@ function shellInvocation(command: string, args: string[]): {
   }
 }
 
+/** Lit Pattern Index. */
 function readPatternIndex(value: unknown, required: boolean): number | null {
   if (value === undefined || value === null) {
     return required ? null : 0
@@ -236,6 +248,7 @@ function readPatternIndex(value: unknown, required: boolean): number | null {
     : null
 }
 
+/** Lit Problem Pattern. */
 function readProblemPattern(value: unknown): CompiledProblemPattern | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null
@@ -264,6 +277,7 @@ function readProblemPattern(value: unknown): CompiledProblemPattern | null {
   }
 }
 
+/** Lit Problem Matcher. */
 function readProblemMatcher(value: unknown, depth = 0): TaskProblemMatcher[] {
   if (depth > 2) {
     return []
@@ -291,6 +305,7 @@ function readProblemMatcher(value: unknown, depth = 0): TaskProblemMatcher[] {
   return pattern ? [{ kind: 'pattern', pattern }] : []
 }
 
+/** Lit Package Tasks. */
 async function readPackageTasks(root: string): Promise<InternalTask[]> {
   const packagePath = path.join(root, 'package.json')
   if (!(await exists(packagePath))) {
@@ -340,6 +355,7 @@ async function readPackageTasks(root: string): Promise<InternalTask[]> {
     }))
 }
 
+/** Lit Configured Tasks. */
 async function readConfiguredTasks(
   root: string,
   activeFile: string | null = null
@@ -448,6 +464,7 @@ async function readConfiguredTasks(
   return result
 }
 
+/** Liste Tasks. */
 export async function listTasks(
   root: string,
   activeFile: string | null = null
@@ -466,6 +483,7 @@ export async function listTasks(
   }))
 }
 
+/** Résout Task. */
 async function resolveTask(
   root: string,
   taskId: string,
@@ -482,6 +500,7 @@ async function resolveTask(
   return task
 }
 
+/** Résout File Task. */
 async function resolveFileTask(root: string, filePathInput: string): Promise<InternalTask> {
   const filePath = path.resolve(filePathInput)
   if (!pathIsInside(root, filePath) || filePath === root) {
@@ -500,6 +519,7 @@ async function resolveFileTask(root: string, filePathInput: string): Promise<Int
 
   const name = path.basename(filePath)
   const extension = path.extname(filePath).toLocaleLowerCase()
+  /** Exécute runnable. */
   const runnable = (command: string, args: string[], useNodeRuntime = false): InternalTask => ({
     id: `file:${filePath}`,
     label: `Exécuter ${name}`,
@@ -587,14 +607,17 @@ export class TaskManager {
   private readonly runs = new Map<string, TaskProcess>()
   private readonly send: SendEvent
 
+  /** Initialise une instance et ses dépendances. */
   constructor(send: SendEvent) {
     this.send = send
   }
 
+  /** Liste list. */
   list(root: string, activeFile: string | null = null): Promise<TaskDefinition[]> {
     return listTasks(root, activeFile)
   }
 
+  /** Exécute run. */
   async run(
     root: string,
     taskId: string,
@@ -605,11 +628,13 @@ export class TaskManager {
     return this.startTask(root, task, owner)
   }
 
+  /** Exécute File. */
   async runFile(root: string, filePath: string, owner: WebContents): Promise<TaskRun> {
     const task = await resolveFileTask(root, filePath)
     return this.startTask(root, task, owner)
   }
 
+  /** Démarre Task. */
   private startTask(root: string, task: InternalTask, owner: WebContents): TaskRun {
     if (this.runs.size >= MAX_TASK_RUNS) {
       throw new Error('Trop de tâches sont déjà en cours d’exécution.')
@@ -680,6 +705,7 @@ export class TaskManager {
     return run
   }
 
+  /** Arrête stop. */
   stop(owner: WebContents, runId: string): void {
     const entry = this.runs.get(runId)
     if (!entry || entry.owner.id !== owner.id) {
@@ -690,6 +716,7 @@ export class TaskManager {
     this.killProcess(entry)
   }
 
+  /** Arrête For Owner. */
   stopForOwner(ownerId: number): void {
     for (const entry of [...this.runs.values()]) {
       if (entry.owner.id === ownerId) {
@@ -699,6 +726,7 @@ export class TaskManager {
     }
   }
 
+  /** Arrête All. */
   stopAll(): void {
     for (const entry of [...this.runs.values()]) {
       entry.stoppedByUser = true
@@ -706,6 +734,7 @@ export class TaskManager {
     }
   }
 
+  /** Implémente l’opération « kill Process ». */
   private killProcess(entry: TaskProcess): void {
     if (entry.finished) {
       return
@@ -751,6 +780,7 @@ export class TaskManager {
     timer.unref()
   }
 
+  /** Implémente l’opération « publish Output ». */
   private publishOutput(
     entry: TaskProcess,
     stream: 'stdout' | 'stderr',
@@ -769,6 +799,7 @@ export class TaskManager {
     this.parseProblems(entry, stream, text)
   }
 
+  /** Analyse Problems. */
   private parseProblems(
     entry: TaskProcess,
     stream: 'stdout' | 'stderr',
@@ -783,6 +814,7 @@ export class TaskManager {
     }
   }
 
+  /** Implémente l’opération « flush Problem Line ». */
   private flushProblemLine(entry: TaskProcess, stream: 'stdout' | 'stderr'): void {
     const remainder = entry.lineBuffers[stream]
     entry.lineBuffers[stream] = ''
@@ -791,6 +823,7 @@ export class TaskManager {
     }
   }
 
+  /** Analyse Problem Line. */
   private parseProblemLine(entry: TaskProcess, line: string): void {
     if (entry.problems.length >= MAX_PROBLEMS || !line || line.length > 16_384) {
       return
@@ -892,6 +925,7 @@ export class TaskManager {
     }
   }
 
+  /** Ajoute add Problem. */
   private addProblem(
     entry: TaskProcess,
     rawPath: string,
@@ -950,6 +984,7 @@ export class TaskManager {
     }
   }
 
+  /** Implémente l’opération « schedule Problems ». */
   private scheduleProblems(entry: TaskProcess): void {
     if (entry.problemTimer) {
       return
@@ -965,6 +1000,7 @@ export class TaskManager {
     }, 180)
   }
 
+  /** Implémente l’opération « finish ». */
   private finish(
     entry: TaskProcess,
     exitCode: number | null,

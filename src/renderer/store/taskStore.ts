@@ -45,6 +45,7 @@ let nextOutputId = 1
 const pendingOutput = new Map<string, TaskOutputEvent[]>()
 const pendingProblems = new Map<string, TaskProblemsEvent[]>()
 
+// Implémente la logique de clean output.
 function cleanOutput(text: string): string {
   return text
     .replace(ANSI_ESCAPE, '')
@@ -54,6 +55,7 @@ function cleanOutput(text: string): string {
     .slice(0, 256_000)
 }
 
+// Implémente la logique de trim output.
 function trimOutput(chunks: TaskOutputChunk[]): TaskOutputChunk[] {
   let total = chunks.reduce((sum, chunk) => sum + chunk.text.length, 0)
   let start = 0
@@ -67,6 +69,7 @@ function trimOutput(chunks: TaskOutputChunk[]): TaskOutputChunk[] {
   return start > 0 ? chunks.slice(start) : chunks
 }
 
+// Implémente la logique de with system output.
 function withSystemOutput(run: TaskRunView, text: string): TaskRunView {
   return {
     ...run,
@@ -81,6 +84,7 @@ function withSystemOutput(run: TaskRunView, text: string): TaskRunView {
   }
 }
 
+// Implémente la logique de status label.
 function statusLabel(status: TaskRunStatus, exitCode: number | null): string {
   switch (status) {
     case 'success':
@@ -101,6 +105,7 @@ export const useTaskStore = create<TaskState>((set) => ({
   runs: [],
   activeRunId: null,
 
+// Retourne ou charge les données nécessaires à tasks.
   loadTasks: async () => {
     if (!useEditorStore.getState().workspace) {
       set({ tasks: [], error: null, loading: false })
@@ -120,6 +125,7 @@ export const useTaskStore = create<TaskState>((set) => ({
     }
   },
 
+// Implémente la logique de run task.
   runTask: async (taskId) => {
     set({ error: null })
     try {
@@ -164,6 +170,7 @@ export const useTaskStore = create<TaskState>((set) => ({
     }
   },
 
+// Implémente la logique de run file.
   runFile: async (filePath) => {
     set({ error: null })
     try {
@@ -183,6 +190,7 @@ export const useTaskStore = create<TaskState>((set) => ({
     }
   },
 
+// Arrête run.
   stopRun: async (runId) => {
     try {
       await window.electronAPI.tasks.stop(runId)
@@ -193,10 +201,12 @@ export const useTaskStore = create<TaskState>((set) => ({
     }
   },
 
+// Implémente la logique de select run.
   selectRun: (runId) => {
     set({ activeRunId: runId })
   },
 
+// Efface run.
   clearRun: (runId) => {
     set((state) => {
       const runs = state.runs.filter((run) => run.id !== runId)
@@ -208,6 +218,7 @@ export const useTaskStore = create<TaskState>((set) => ({
     })
   },
 
+// Implémente la logique de reset.
   reset: () => {
     pendingOutput.clear()
     pendingProblems.clear()
@@ -215,6 +226,7 @@ export const useTaskStore = create<TaskState>((set) => ({
   }
 }))
 
+// Implémente la logique de install task event bridge.
 export function installTaskEventBridge(): () => void {
   const offOutput = window.electronAPI.tasks.onOutput((event) => {
     let found = false
@@ -299,6 +311,7 @@ export function installTaskEventBridge(): () => void {
   }
 }
 
+// Implémente la logique de current task problems.
 export function currentTaskProblems(): TaskProblem[] {
   return useTaskStore.getState().runs.flatMap((run) =>
     run.status === 'running' || run.status === 'failed' ? run.problems : []

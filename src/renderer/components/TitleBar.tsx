@@ -1,7 +1,9 @@
 import { Copy, Minus, Square, X } from 'lucide-react'
 import { useEffect, useState, type MouseEvent } from 'react'
 import { useEditorStore } from '../store/editorStore'
+import { AppMenu } from './AppMenu'
 
+// Rend le composant TitleBar avec son interface et ses interactions.
 export function TitleBar(): React.JSX.Element {
   const platform = window.electronAPI.platform
   const workspaceName = useEditorStore((state) => state.workspace?.name ?? null)
@@ -43,6 +45,7 @@ export function TitleBar(): React.JSX.Element {
     }
   }, [])
 
+// Inverse maximize.
   const toggleMaximize = async (): Promise<void> => {
     try {
       const maximized = await window.electronAPI.window.toggleMaximize()
@@ -52,6 +55,7 @@ export function TitleBar(): React.JSX.Element {
     }
   }
 
+// Gère l’action ou l’événement correspondant à handle title bar double click.
   const handleTitleBarDoubleClick = (event: MouseEvent<HTMLElement>): void => {
     if ((event.target as HTMLElement).closest('button')) {
       return
@@ -71,7 +75,12 @@ export function TitleBar(): React.JSX.Element {
           C
         </span>
         <span className="brand-name">Cami</span>
+        {window.electronAPI.previewInstance ? (
+          <span className="brand-preview-badge">TEST</span>
+        ) : null}
       </div>
+
+      {platform === 'darwin' ? null : <AppMenu />}
 
       <div className="titlebar-document" title={activeFileName ?? workspaceName ?? 'Cami'}>
         {workspaceName ? <span className="titlebar-workspace">{workspaceName}</span> : null}

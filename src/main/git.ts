@@ -21,6 +21,7 @@ interface GitResult {
 class GitError extends Error {
   readonly stderr: string
 
+  /** Initialise une instance et ses dépendances. */
   constructor(message: string, stderr = '') {
     super(message)
     this.name = 'GitError'
@@ -42,10 +43,12 @@ interface GitContext {
   prefix: string
 }
 
+/** Normalise Slashes. */
 function normalizeSlashes(value: string): string {
   return value.split(path.sep).join('/')
 }
 
+/** Implémente l’opération « path Is Inside ». */
 function pathIsInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate)
   return (
@@ -54,6 +57,7 @@ function pathIsInside(root: string, candidate: string): boolean {
   )
 }
 
+/** Exécute Git. */
 function runGit(
   cwd: string,
   args: string[],
@@ -99,6 +103,7 @@ function runGit(
   })
 }
 
+/** Exécute Git Buffer. */
 function runGitBuffer(
   cwd: string,
   args: string[]
@@ -127,6 +132,7 @@ function runGitBuffer(
   })
 }
 
+/** Résout Git Context. */
 async function resolveGitContext(root: string): Promise<GitContext | null> {
   try {
     const topLevel = await runGit(root, ['rev-parse', '--show-toplevel'])
@@ -145,6 +151,7 @@ async function resolveGitContext(root: string): Promise<GitContext | null> {
   }
 }
 
+/** Analyse Branch Header. */
 function parseBranchHeader(header: string, result: ParsedStatus): void {
   if (header.startsWith('No commits yet on ')) {
     result.branch = header.slice('No commits yet on '.length)
@@ -172,6 +179,7 @@ function parseBranchHeader(header: string, result: ParsedStatus): void {
   }
 }
 
+/** Implémente l’opération « status Code ». */
 function statusCode(indexStatus: string, worktreeStatus: string): GitFileStatusCode {
   if (indexStatus === '?' && worktreeStatus === '?') {
     return '?'
@@ -203,6 +211,7 @@ function statusCode(indexStatus: string, worktreeStatus: string): GitFileStatusC
   return 'M'
 }
 
+/** Analyse Porcelain. */
 function parsePorcelain(
   output: string,
   workspaceRoot: string,
@@ -290,6 +299,7 @@ function parsePorcelain(
   return result
 }
 
+/** Lit Parsed Status. */
 async function readParsedStatus(root: string): Promise<{
   context: GitContext | null
   parsed: ParsedStatus | null
@@ -313,6 +323,7 @@ async function readParsedStatus(root: string): Promise<{
   }
 }
 
+/** Lit Git Repository State. */
 export async function readGitRepositoryState(root: string): Promise<GitRepositoryState> {
   const { parsed } = await readParsedStatus(root)
   if (!parsed) {
@@ -349,6 +360,7 @@ export async function readGitRepositoryState(root: string): Promise<GitRepositor
   }
 }
 
+/** Valide Workspace Path. */
 function validateWorkspacePath(root: string, filePath: string): string {
   const resolved = path.resolve(filePath)
   if (!pathIsInside(root, resolved) || resolved === root) {
@@ -357,6 +369,7 @@ function validateWorkspacePath(root: string, filePath: string): string {
   return resolved
 }
 
+/** Valide Path List. */
 function validatePathList(root: string, input: string[]): string[] {
   if (!Array.isArray(input) || input.length === 0) {
     throw new GitError('Aucun fichier sélectionné.')
@@ -377,10 +390,12 @@ function validatePathList(root: string, input: string[]): string[] {
   return [...paths]
 }
 
+/** Implémente l’opération « to Relative Paths ». */
 function toRelativePaths(root: string, paths: string[]): string[] {
   return paths.map((entry) => normalizeSlashes(path.relative(root, entry)))
 }
 
+/** Détermine si Head. */
 async function hasHead(repositoryRoot: string): Promise<boolean> {
   try {
     await runGit(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])
@@ -390,12 +405,14 @@ async function hasHead(repositoryRoot: string): Promise<boolean> {
   }
 }
 
+/** Implémente l’opération « stage Git Paths ». */
 export async function stageGitPaths(root: string, input: string[]): Promise<void> {
   const absolutePaths = validatePathList(root, input)
   const relativePaths = toRelativePaths(root, absolutePaths)
   await runGit(root, ['add', '--', ...relativePaths])
 }
 
+/** Implémente l’opération « unstage Git Paths ». */
 export async function unstageGitPaths(root: string, input: string[]): Promise<void> {
   const absolutePaths = validatePathList(root, input)
   const relativePaths = toRelativePaths(root, absolutePaths)
@@ -418,10 +435,12 @@ export async function unstageGitPaths(root: string, input: string[]): Promise<vo
   }
 }
 
+/** Implémente l’opération « stage All Git Paths ». */
 export async function stageAllGitPaths(root: string): Promise<void> {
   await runGit(root, ['add', '-A', '--', '.'])
 }
 
+/** Implémente l’opération « unstage All Git Paths ». */
 export async function unstageAllGitPaths(root: string): Promise<void> {
   const context = await resolveGitContext(root)
   if (!context) {
@@ -435,6 +454,7 @@ export async function unstageAllGitPaths(root: string): Promise<void> {
   }
 }
 
+/** Implémente l’opération « commit Git Changes ». */
 export async function commitGitChanges(
   root: string,
   messageInput: string
@@ -461,6 +481,7 @@ export async function commitGitChanges(
   }
 }
 
+/** Lit Git Branches. */
 export async function readGitBranches(root: string): Promise<GitBranches> {
   const context = await resolveGitContext(root)
   if (!context) {
@@ -489,6 +510,7 @@ export async function readGitBranches(root: string): Promise<GitBranches> {
   }
 }
 
+/** Valide Branch Name. */
 function validateBranchName(branch: string): void {
   if (
     typeof branch !== 'string' ||
@@ -506,6 +528,7 @@ function validateBranchName(branch: string): void {
   }
 }
 
+/** Implémente l’opération « checkout Git Branch ». */
 export async function checkoutGitBranch(root: string, branch: string): Promise<void> {
   validateBranchName(branch)
   const branches = await readGitBranches(root)
@@ -516,6 +539,7 @@ export async function checkoutGitBranch(root: string, branch: string): Promise<v
   await runGit(root, ['switch', branch])
 }
 
+/** Lit Working Tree File. */
 async function readWorkingTreeFile(filePath: string): Promise<Buffer | null> {
   try {
     const stats = await fs.stat(filePath)
@@ -528,6 +552,7 @@ async function readWorkingTreeFile(filePath: string): Promise<Buffer | null> {
   }
 }
 
+/** Implémente l’opération « contains Nul ». */
 function containsNul(buffer: Buffer): boolean {
   const limit = Math.min(buffer.length, 8_192)
   for (let index = 0; index < limit; index += 1) {
@@ -538,6 +563,7 @@ function containsNul(buffer: Buffer): boolean {
   return false
 }
 
+/** Implémente l’opération « decode Buffer ». */
 function decodeBuffer(buffer: Buffer | null): string {
   if (!buffer) {
     return ''
@@ -545,6 +571,7 @@ function decodeBuffer(buffer: Buffer | null): string {
   return buffer.toString('utf8').replace(/^\uFEFF/, '')
 }
 
+/** Lit Git Diff. */
 export async function readGitDiff(
   root: string,
   filePathInput: string,
@@ -613,6 +640,7 @@ export async function readGitDiff(
   }
 }
 
+/** Obtient Git Error Message. */
 export function getGitErrorMessage(error: unknown): string {
   if (error instanceof GitError) {
     return error.stderr || error.message

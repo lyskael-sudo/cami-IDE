@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http   = require('node:http');
 const { executeTool } = require('../src/tools');
 
+// Vérifie : read_url follows a relative redirect (was "Invalid URL").
 test('read_url follows a relative redirect (was "Invalid URL")', async t => {
   const server = http.createServer((req, res) => {
     if (req.url === '/start') { res.writeHead(302, { Location: '/final?x=1' }); return res.end(); }
@@ -18,10 +19,12 @@ test('read_url follows a relative redirect (was "Invalid URL")', async t => {
   assert.match(out, /Final page/);
 });
 
+// Vérifie : read_url rejects a relative URL with a clear message.
 test('read_url rejects a relative URL with a clear message', async () => {
   await assert.rejects(executeTool('read_url', { url: '/docs/x' }), /Invalid URL "\/docs\/x"/);
 });
 
+// Vérifie : missing required parameter is reported by name.
 test('missing required parameter is reported by name', async () => {
   await assert.rejects(executeTool('read_url', {}), /Missing required parameter\(s\) for read_url: url/);
 });

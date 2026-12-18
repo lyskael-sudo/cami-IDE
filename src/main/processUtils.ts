@@ -4,6 +4,7 @@ import path from 'node:path'
 
 const executableCache = new Map<string, Promise<string | null>>()
 
+/** Implémente l’opération « path Directories ». */
 function pathDirectories(): string[] {
   return (process.env.PATH ?? '')
     .split(path.delimiter)
@@ -11,6 +12,7 @@ function pathDirectories(): string[] {
     .filter((entry) => entry.length > 0)
 }
 
+/** Implémente l’opération « executable Extensions ». */
 function executableExtensions(): string[] {
   if (process.platform !== 'win32') {
     return ['']
@@ -22,6 +24,7 @@ function executableExtensions(): string[] {
     .filter(Boolean)
 }
 
+/** Détermine si Executable. */
 async function isExecutable(candidate: string): Promise<boolean> {
   try {
     const stats = await fs.stat(candidate)
@@ -40,6 +43,7 @@ async function isExecutable(candidate: string): Promise<boolean> {
   }
 }
 
+/** Recherche Executable Uncached. */
 async function findExecutableUncached(command: string): Promise<string | null> {
   if (!command || command.includes('\0')) {
     return null
@@ -63,6 +67,7 @@ async function findExecutableUncached(command: string): Promise<string | null> {
   return null
 }
 
+/** Recherche Executable. */
 export function findExecutable(command: string): Promise<string | null> {
   const cacheKey = `${process.platform}\0${process.env.PATH ?? ''}\0${command}`
   const cached = executableCache.get(cacheKey)
@@ -75,6 +80,7 @@ export function findExecutable(command: string): Promise<string | null> {
   return lookup
 }
 
+/** Implémente l’opération « first Executable ». */
 export async function firstExecutable(
   candidates: Array<{ command: string; args?: string[] }>
 ): Promise<{ command: string; args: string[] } | null> {
@@ -91,6 +97,7 @@ export async function firstExecutable(
   return null
 }
 
+/** Implémente l’opération « child Environment ». */
 export function childEnvironment(): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = { ...process.env }
   delete environment.ELECTRON_RUN_AS_NODE
@@ -102,6 +109,7 @@ export function childEnvironment(): NodeJS.ProcessEnv {
   return environment
 }
 
+/** Efface Executable Cache. */
 export function clearExecutableCache(): void {
   executableCache.clear()
 }

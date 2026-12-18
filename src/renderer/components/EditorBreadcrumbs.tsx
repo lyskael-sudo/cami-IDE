@@ -6,6 +6,7 @@ import { useLanguageStore } from '../store/languageStore'
 
 const EMPTY_SYMBOLS: LspDocumentSymbol[] = []
 
+// Recherche symbol chain.
 function findSymbolChain(
   symbols: LspDocumentSymbol[],
   line: number,
@@ -27,6 +28,7 @@ function findSymbolChain(
   return chain
 }
 
+// Rend le composant EditorBreadcrumbs avec son interface et ses interactions.
 export function EditorBreadcrumbs({
   filePath
 }: {

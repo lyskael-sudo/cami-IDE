@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bug,
   CheckCircle2,
+  Globe2,
   Info,
   ListChecks,
   ShieldAlert,
@@ -18,6 +19,7 @@ import { useTaskStore } from '../store/taskStore'
 import { DebugConsole } from './DebugConsole'
 import { TaskConsole } from './TaskConsole'
 import { TerminalView } from './Terminal'
+import { WebPreviewPanel } from './WebPreviewPanel'
 
 type ProblemSeverity = 'error' | 'warning' | 'info'
 
@@ -33,11 +35,13 @@ interface ProblemItem {
   origin: 'language' | 'task'
 }
 
+// Implémente la logique de file name of.
 function fileNameOf(filePath: string): string {
   const segments = filePath.split(/[\\/]/)
   return segments[segments.length - 1] || filePath
 }
 
+// Implémente la logique de relative to workspace.
 function relativeToWorkspace(filePath: string, workspacePath: string): string {
   if (filePath.startsWith(workspacePath)) {
     return filePath
@@ -50,6 +54,7 @@ function relativeToWorkspace(filePath: string, workspacePath: string): string {
   return filePath
 }
 
+// Implémente la logique de severity from marker.
 function severityFromMarker(severity: monaco.MarkerSeverity): ProblemSeverity {
   if (severity === monaco.MarkerSeverity.Error) {
     return 'error'
@@ -60,6 +65,7 @@ function severityFromMarker(severity: monaco.MarkerSeverity): ProblemSeverity {
   return 'info'
 }
 
+// Implémente la logique de problems from markers.
 function problemsFromMarkers(
   markers: monaco.editor.IMarker[],
   workspacePath: string | null
@@ -101,6 +107,7 @@ function problemsFromMarkers(
   return problems
 }
 
+// Rend le composant BottomPanel avec son interface et ses interactions.
 export function BottomPanel(): React.JSX.Element {
   const panelOpen = useEditorStore((state) => state.panelOpen)
   const panelView = useEditorStore((state) => state.panelView)
@@ -129,6 +136,7 @@ export function BottomPanel(): React.JSX.Element {
   useEffect(() => {
     let refreshTimer = 0
 
+// Implémente la logique de refresh.
     const refresh = (): void => {
       window.clearTimeout(refreshTimer)
       refreshTimer = window.setTimeout(() => {
@@ -288,6 +296,18 @@ export function BottomPanel(): React.JSX.Element {
             <Bug size={13} strokeWidth={1.9} />
             Console de débogage
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelView === 'web-preview'}
+            className={`panel-tab${panelView === 'web-preview' ? ' is-active' : ''}`}
+            onClick={() => {
+              setPanelView('web-preview')
+            }}
+          >
+            <Globe2 size={13} strokeWidth={1.9} />
+            Aperçu Web
+          </button>
         </div>
 
         <div className="panel-actions">
@@ -445,6 +465,15 @@ export function BottomPanel(): React.JSX.Element {
               ))}
             </div>
           )}
+        </div>
+
+        <div
+          className="panel-view panel-web-preview"
+          role="tabpanel"
+          aria-label="Aperçu Web"
+          hidden={panelView !== 'web-preview'}
+        >
+          <WebPreviewPanel />
         </div>
       </div>
     </section>

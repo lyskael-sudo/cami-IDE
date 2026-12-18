@@ -12,6 +12,7 @@ const DeepSeekAgent = require('./agent');
 //  Parse CLI arguments
 // ─────────────────────────────────────────────
 
+// Analyse les arguments de la ligne de commande.
 function parseArgs(argv) {
   const args = argv.slice(2);
   const opts = {
@@ -81,6 +82,7 @@ function parseArgs(argv) {
 //  Help text
 // ─────────────────────────────────────────────
 
+// Affiche l’aide en ligne de commande.
 function printHelp() {
   console.log(`
 \x1b[1mGOLE\x1b[0m — Universal Browser AI Agent
@@ -97,7 +99,7 @@ function printHelp() {
   --save-log           Save conversation log to ${config.GOLE_HOME}/logs/
   --calibrate          Open browser and print DOM info + current provider selectors
   --browser <name>     Browser backend: cami-browser|chromium|firefox|brave|librewolf|tor  (default: config)
-  --ai <name>          AI provider: deepseek|gemini|openai-compatible|hackerai|venice|mistral  (default: config)
+  --ai <name>          AI provider: deepseek|gemini|openai-compatible|openrouter|hackerai|venice|mistral  (default: config)
   -s, --subagents      Let the AI spawn parallel subagents when it decides it needs to
   -v, --version        Print version
   -h, --help           Show this help
@@ -151,6 +153,7 @@ function printHelp() {
 //  Calibration helper — show the active provider's selectors and how to override
 // ─────────────────────────────────────────────
 
+// Présente les sélecteurs configurés du fournisseur.
 function printProviderSelectors(provider) {
   const overridePath = path.join(config.GOLE_HOME, 'providers', provider.name + '.json');
   console.log('\n' + '═'.repeat(60));
@@ -172,6 +175,7 @@ function printProviderSelectors(provider) {
 //  Main
 // ─────────────────────────────────────────────
 
+// Gère l’opération « main » du module.
 async function main() {
   const opts = parseArgs(process.argv);
 
@@ -216,6 +220,7 @@ async function main() {
   const agent = new DeepSeekAgent({ saveLog: opts.saveLog });
 
   // ── Graceful shutdown handler ──────────────────────────────────────────────
+  // Ferme proprement les ressources puis termine le fonctionnement.
   const shutdown = async (code = 0) => {
     logger.info('\nShutting down...');
     try { await agent.shutdown(); } catch {}

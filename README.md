@@ -27,12 +27,13 @@ Cami est un IDE de bureau en cours de création, conçu pour offrir une expérie
 ### Édition
 
 - Éditeur Monaco, thème sombre, coloration syntaxique et workers dédiés.
+- Aperçu Markdown côte à côte, actualisé en direct pendant l’édition et sécurisé contre le HTML actif.
 - Onglets, fichiers modifiés non enregistrés, sauvegarde individuelle ou globale.
 - Deux panneaux d’édition, déplacement entre les fichiers ouverts et restauration d’une session.
 - Explorateur de fichiers avec création, renommage et suppression vers la corbeille.
 - Ouverture rapide de fichiers et recherche textuelle dans l’espace de travail.
 - Chargement différé de Monaco, des services LSP et des panneaux lourds jusqu’à leur première utilisation.
-- Réglages persistants : taille de police, tabulations, retour à la ligne, minimap, numéros de ligne absolus/relatifs/masqués, ligatures, coloration des paires, défilement épinglé et taille de police du terminal.
+- Réglages persistants : thèmes Monaco Cami Sombre, Cami Clair, Contraste Élevé et Dracula, taille de police, tabulations, retour à la ligne, minimap, numéros de ligne absolus/relatifs/masqués, ligatures, coloration des paires, défilement épinglé et taille de police du terminal. L’interface de Cami reste sombre ; le choix de thème s’applique à l’éditeur Monaco.
 - Icônes de langages dans les onglets, l’explorateur, la palette de fichiers et la barre d’état (C, C++, CSS, Docker, Go, HTML, JavaScript, JSON, PHP, Python, Ruby, Rust, TypeScript et YAML), avec une icône générique pour les autres fichiers.
 - Fermeture groupée des onglets et indicateur visuel et accessible des fichiers modifiés.
 
@@ -40,9 +41,11 @@ Cami est un IDE de bureau en cours de création, conçu pour offrir une expérie
 
 - Terminal intégré basé sur xterm.js et node-pty.
 - Lancement de Gole avec choix persistant du navigateur (Cami/WebKit, Chromium, Firefox, Brave, LibreWolf ou Tor Browser) et du fournisseur IA (DeepSeek, Gemini ou API compatible OpenAI/locale). Les API compatibles prennent une URL de base, un modèle et une clé facultative.
-- Fournisseur Gole **OpenAI-Compatible / Local API** pour Ollama, llama.cpp Server, OpenRouter ou tout endpoint compatible `POST /chat/completions`. Aucun navigateur ni compte web n’est requis. Les réglages, dont la clé API facultative, sont enregistrés avec des permissions restreintes dans `userData/gole/preferences.json`, jamais dans les fichiers du workspace.
+- Fournisseurs Gole **OpenAI-Compatible / Local API** pour Ollama ou llama.cpp Server, et **OpenRouter** avec choix du modèle. Ces fournisseurs utilisent `POST /chat/completions` sans navigateur. Les réglages, dont les clés API, sont enregistrés avec des permissions restreintes dans `userData/gole/preferences.json`, jamais dans les fichiers du workspace.
+- Gole demande une approbation explicite avant chaque modification de fichier, commande shell, lancement de sous-agent ou appel MCP; l’utilisateur peut refuser une action ou arrêter la tâche.
 - Confiance par workspace persistée dans `userData/workspace-trust.json`. Un workspace non approuvé utilise le mode restreint : édition en lecture seule, aucune tâche, aucun terminal, aucun serveur LSP/DAP ni outil Gole autorisé.
-- Chat Gole intégré à la barre latérale : état d’exécution, appels d’outils et réponses visibles dans Cami ; les changements de fichiers sont repris par l’explorateur et l’éditeur.
+- Chat Gole intégré à la barre latérale : tapez `/` dans le champ de message pour ouvrir les commandes, notamment `/new` ou `/clear` pour démarrer une session vierge, `/settings` pour les réglages et `/help` pour l’aide. L’état d’exécution, les appels d’outils et les réponses sont visibles dans Cami ; les changements de fichiers sont repris par l’explorateur et l’éditeur.
+- Gestionnaire d’extensions dans la barre d’activité : installation locale de manifestes, activation/désactivation, désinstallation et catalogue GitHub. Les extensions peuvent déclarer des commandes et alias de menu, panneaux textuels, thèmes Monaco et langages avec commentaires, paires et mots-clés.
 - Gole reçoit la consigne d’écrire en français et en anglais, côte à côte, les commentaires et docstrings qu’il ajoute ou modifie ; il doit éviter les commentaires inutiles. C’est une instruction au modèle, pas une garantie mécanique.
 - Vue Git : état du dépôt, diff, staging, commit et changement de branche.
 - Tâches issues des scripts `package.json` ou des fichiers `.cami/tasks.json` et `.vscode/tasks.json`, avec validation JSON, champs obligatoires et vérification des exécutables dans `PATH`.
@@ -136,6 +139,10 @@ Le chat Gole est aussi disponible avec l’icône robot de la barre d’activit�
 
 Le serveur Vite de développement utilise `127.0.0.1:5173`.
 
+La barre de menus de Cami reste visible par défaut sous Linux et Windows. Elle comprend les menus Fichier, Édition, Sélection, Accéder, Affichage, Exécution, Terminal et Aide. Sur macOS, les menus sont affichés dans la barre de menus système.
+
+Pour prévisualiser une application web, cliquez **Aperçu Web** dans la barre d’état, choisissez **Serveur statique** ou **Serveur PHP** : le site s’affiche directement dans le panneau de Cami et se recharge au besoin. Le raccourci est `Ctrl+Shift+W`; l’action figure aussi dans le menu **Affichage**, la palette de commandes et l’écran d’accueil. Le serveur statique sert HTML, CSS, JavaScript et les ressources du workspace ; PHP lance `php -S` et exécute les fichiers `.php` si PHP est installé. Approuvez le workspace avant de démarrer un serveur. Les deux serveurs écoutent uniquement sur l’interface locale et s’arrêtent avec Cami. Une adresse HTTP/HTTPS saisie manuellement peut toujours s’ouvrir dans la fenêtre navigateur Chromium ou WebKitGTK. Le menu de langage dans la barre d’état permet aussi de choisir le mode d’édition du fichier actif ; le clic droit sur un onglet propose les actions de fermeture, de copie du chemin et d’ouverture dans l’autre volet.
+
 Commandes disponibles :
 
 ```bash
@@ -143,12 +150,15 @@ npm run typecheck  # Vérification TypeScript
 npm run build      # Vérification TypeScript puis builds renderer, main et preload
 npm test           # Vérification TypeScript et tests de Gole
 npm run native:build # Compilation du navigateur C++/GTK/WebKit
-npm run dist       # Build et création des installateurs
-npm run dist:dir   # Build et création d’une application non installée
+npm run dist       # Build, navigateur natif Linux et création des installateurs
+npm run dist:dir   # Build, navigateur natif Linux et application non installée
+npm run preview:dist # Lancer la version compilée dans un profil de test séparé
 ./scripts/test.sh      # Tests automatisés
-./scripts/build.sh     # Navigateur natif et application
+./scripts/build.sh     # Navigateur natif, application empaquetée et commande de lancement
 ./scripts/build-deb.sh # Création et vérification du paquet .deb Linux
 ```
+
+Sur Linux, `npm run dist:dir` recompile maintenant aussi le navigateur natif WebKit avant de l’inclure dans l’application. Lancez ensuite la version fraîchement compilée avec `npm run preview:dist` (ou `./release/linux-unpacked/cami --cami-preview-instance` depuis la racine). Le mode de test est visuellement marqué **TEST** et utilise un profil persistant séparé de l’installation habituelle : le workspace sélectionné et son approbation sont restaurés au prochain lancement, sans partager les préférences ni les données avec Cami installé. Son verrou d’instance reste distinct de celui de l’application habituelle. Un simple `npm run build` ne met à jour que les fichiers de compilation et ne rafraîchit pas l’application empaquetée. Le lancement depuis l’icône d’une installation système démarre toujours cette installation ; pour voir la dernière version, utilisez `npm run preview:dist`.
 
 La configuration electron-builder prévoit des cibles Windows (NSIS), macOS (DMG et ZIP) et Linux (AppImage et DEB), en x64 et arm64. La création de paquets dépend de l’OS hôte, des outils natifs et de la disponibilité des binaires précompilés ; les cibles doivent être vérifiées sur les plateformes de publication.
 
@@ -253,6 +263,9 @@ Les barres latérales et le panneau inférieur peuvent aussi être redimensionn�
 
 ## Sécurité et limites connues
 
+- Les extensions Cami actuelles sont déclaratives : aucun JavaScript d’extension n’est exécuté. Les actions de commandes sont choisies parmi une liste autorisée; le contenu des panneaux est affiché comme texte. Le registre configuré est [`lyskael-sudo/ext-cami-IDE`](https://github.com/lyskael-sudo/ext-cami-IDE). Il doit contenir `registry.json` et les manifestes décrits ci-dessous pour que le catalogue en ligne soit disponible.
+- Format du catalogue et manifeste complet : voir [EXTENSIONS.md](./EXTENSIONS.md). Les chemins doivent suivre `extensions/<id>/manifest.json`; le hachage est vérifié avant l’installation.
+- Un manifeste utilise `id`, `name`, `publisher`, `version`, `description` et `contributes`, avec les listes optionnelles `commands` (`id`, `title`, action autorisée), `menus` (`id`, `title`, référence à une commande), `panels` (`id`, `title`, `content`), `themes` (`id`, `label`, `base`, couleurs hexadécimales et règles de tokens) et `languages` (`id`, `extensions`, `aliases`, `keywords`, commentaires et paires). Les actions disponibles sont `open-settings`, `show-explorer`, `show-search`, `show-git`, `show-debug`, `show-tasks`, `show-gole` et `toggle-terminal`.
 - Les tâches, compilateurs, serveurs LSP et adaptateurs DAP configurés par un workspace peuvent lancer des processus locaux. N’ouvrez et n’exécutez que des projets auxquels vous faites confiance.
 - Les opérations de lecture et d’écriture de fichiers sont limitées au workspace et les liens symboliques sont résolus avant l’accès.
 - Le terminal intégré donne accès au shell de l’utilisateur : il a volontairement les capacités du compte qui exécute Cami.

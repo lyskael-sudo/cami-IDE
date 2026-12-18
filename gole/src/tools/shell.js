@@ -11,6 +11,7 @@ const isWin   = process.platform === 'win32';
 const running = new Set(); // foreground + background children, killed on shutdown
 
 /** Kill the command with everything it spawned (npm → node …): detached children lead their own process group */
+// Termine récursivement un processus et ses descendants.
 function killTree(child, signal = 'SIGKILL') {
   try {
     if (isWin) child.kill(signal);
@@ -18,6 +19,7 @@ function killTree(child, signal = 'SIGKILL') {
   } catch {}
 }
 
+// Ajoute un processus au suivi local.
 function track(child) {
   running.add(child);
   child.on('exit', () => running.delete(child));
@@ -25,6 +27,7 @@ function track(child) {
 }
 
 /** Start a never-ending command (dev server, watcher), return its first output after a few seconds */
+// Démarre un processus en arrière-plan.
 function startBackground(command, opts) {
   const log = path.join(config.GOLE_HOME, 'logs', `bg-${Date.now()}.log`);
   const fd  = fs.openSync(log, 'a');
@@ -59,6 +62,7 @@ const tools = {
       env        : { type: 'object',  required: false, description: 'Extra environment variables as key-value pairs' },
       background : { type: 'boolean', required: false, description: 'Start it detached: returns pid, log file and first output after ~3 s (default: false)' },
     },
+    // Exécute l’opération demandée.
     async execute({ command, cwd, timeout = 60_000, env = {}, background = false }, { signal } = {}) {
       const opts = {
         cwd     : cwd ? resolve(cwd) : config.WORKING_DIR,
@@ -76,16 +80,20 @@ const tools = {
         let out    = '';
         let reason = null;
         let ended  = false;
+        // Collecte la sortie d’un processus ou d’une opération.
         const collect = chunk => {
           out += chunk;
           if (out.length > 20e6) out = out.slice(-10e6); // runaway output: keep the tail
         };
+        // Termine un processus suivi.
         const kill    = why => { reason = reason || why; killTree(child); };
+        // Réagit à l’annulation demandée du processus.
         const onAbort = () => kill('stopped by user');
         const timer   = setTimeout(() => kill(`timed out after ${timeout} ms and was killed — use background=true for long-running processes`), timeout);
         signal?.addEventListener('abort', onAbort, { once: true });
         if (signal?.aborted) onAbort();
 
+        // Finalise une opération et libère ses ressources.
         const finish = (code, error) => {
           if (ended) return;
           ended = true;
@@ -115,6 +123,7 @@ const tools = {
       directory : { type: 'string', required: false, description: 'Directory to search (default: working dir)' },
       exclude   : { type: 'string', required: false, description: 'Skip paths containing this text' },
     },
+    // Exécute l’opération demandée.
     async execute({ pattern, directory = '.', exclude }) {
       const re     = globToRegExp(pattern);
       const byPath = String(pattern).includes('/');
@@ -136,11 +145,13 @@ const tools = {
       case_sensitive: { type: 'boolean', required: false, description: 'Case-sensitive search (default: false)' },
       context_lines : { type: 'number',  required: false, description: 'Lines of context around each match (default: 2)' },
     },
+    // Exécute l’opération demandée.
     async execute({ pattern, directory = '.', file_pattern, case_sensitive = false, context_lines = 2 }) {
       const flags   = case_sensitive ? '' : 'i';
       const literal = new RegExp(String(pattern).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
       let re = null;
       try { re = new RegExp(pattern, flags); } catch {}
+      // Indique si une donnée correspond au motif demandé.
       const isMatch = line => literal.test(line) || (re !== null && re.test(line));
       const nameRe = file_pattern && globToRegExp(file_pattern);
       const ctx    = Math.max(0, Number(context_lines) || 0);
@@ -180,6 +191,7 @@ const tools = {
 };
 
 /** Shutdown: kill every command still running (incl. background servers) */
+// Arrête tous les processus suivis.
 function stopProcesses() {
   for (const child of running) killTree(child, 'SIGTERM');
   running.clear();

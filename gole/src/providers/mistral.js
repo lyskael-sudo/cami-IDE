@@ -11,14 +11,18 @@ const AIProviderAdapter = require('./base');
 const MISTRAL_URL = 'https://chat.mistral.ai/chat';
 
 class MistralProvider extends AIProviderAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('mistral');
     this.selectors = {};
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   get url()   { return MISTRAL_URL; }
+  // Retourne le nom lisible du fournisseur.
   get label() { return 'Mistral'; }
 
+  // Lève une erreur si l’intégration reste non implémentée.
   ensureImplemented() {
     throw new Error(
       'Provider Mistral non encore implémenté — fournir les sélecteurs dans ' +

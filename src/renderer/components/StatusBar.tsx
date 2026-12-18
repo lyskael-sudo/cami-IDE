@@ -3,6 +3,7 @@ import {
   Bug,
   CircleStop,
   GitBranch,
+  Globe2,
   LoaderCircle,
   Terminal as TerminalIcon
 } from 'lucide-react'
@@ -22,23 +23,28 @@ const LANGUAGE_LABELS: Record<string, string> = {
   csharp: 'C#',
   css: 'CSS',
   dart: 'Dart',
+  diff: 'Diff',
   dockerfile: 'Dockerfile',
+  elm: 'Elm',
   elixir: 'Elixir',
   fsharp: 'F#',
   go: 'Go',
   graphql: 'GraphQL',
+  haskell: 'Haskell',
   html: 'HTML',
   ini: 'INI',
   java: 'Java',
   javascript: 'JavaScript',
   json: 'JSON',
   kotlin: 'Kotlin',
+  latex: 'LaTeX',
   less: 'Less',
   lua: 'Lua',
   makefile: 'Makefile',
   markdown: 'Markdown',
   mdx: 'MDX',
   php: 'PHP',
+  perl: 'Perl',
   plaintext: 'Texte brut',
   powershell: 'PowerShell',
   protobuf: 'Protocol Buffers',
@@ -57,6 +63,11 @@ const LANGUAGE_LABELS: Record<string, string> = {
   yaml: 'YAML'
 }
 
+const LANGUAGE_OPTIONS = Object.entries(LANGUAGE_LABELS).sort((left, right) =>
+  left[1].localeCompare(right[1], 'fr')
+)
+
+// Implémente la logique de language label.
 function languageLabel(languageId: string | undefined): string {
   if (!languageId) {
     return 'Aucun fichier'
@@ -68,6 +79,7 @@ function languageLabel(languageId: string | undefined): string {
   )
 }
 
+// Rend le composant StatusBar avec son interface et ses interactions.
 export function StatusBar(): React.JSX.Element {
   const activeFile = useEditorStore(
     (state) =>
@@ -89,6 +101,7 @@ export function StatusBar(): React.JSX.Element {
   const showPanel = useEditorStore((state) => state.showPanel)
   const refreshGitStatus = useEditorStore((state) => state.refreshGitStatus)
   const setSidebarView = useEditorStore((state) => state.setSidebarView)
+  const setActiveFileLanguage = useEditorStore((state) => state.setActiveFileLanguage)
   const debugState = useDebugStore((state) => state.state)
   const taskRuns = useTaskStore((state) => state.runs)
   const diagnosticCount = useLanguageStore((state) =>
@@ -228,6 +241,17 @@ export function StatusBar(): React.JSX.Element {
           <span>Terminal</span>
         </button>
 
+        <button
+          type="button"
+          className={`statusbar-item${panelOpen && panelView === 'web-preview' ? ' is-active' : ''}`}
+          title="Ouvrir l’aperçu et le serveur Web"
+          aria-pressed={panelOpen && panelView === 'web-preview'}
+          onClick={() => showPanel('web-preview')}
+        >
+          <Globe2 size={12} strokeWidth={1.9} />
+          <span>Aperçu Web</span>
+        </button>
+
         {activeFile ? (
           <>
             <span className="statusbar-item" title="Position du curseur">
@@ -247,13 +271,23 @@ export function StatusBar(): React.JSX.Element {
             <span className="statusbar-item" title="Fin de ligne">
               {activeFile.eol}
             </span>
-            <span
-              className="statusbar-item statusbar-language"
-              title="Langage du fichier actif"
-            >
+            <label className="statusbar-item statusbar-language" title="Langage du fichier actif">
               <LanguageIcon filePath={activeFile.path} size={13} />
-              {languageLabel(activeFile.language)}
-            </span>
+              <select
+                aria-label="Langage du fichier actif"
+                value={activeFile.language}
+                onChange={(event) => setActiveFileLanguage(event.currentTarget.value)}
+              >
+                {!LANGUAGE_LABELS[activeFile.language] ? (
+                  <option value={activeFile.language}>{languageLabel(activeFile.language)}</option>
+                ) : null}
+                {LANGUAGE_OPTIONS.map(([language, label]) => (
+                  <option key={language} value={language}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </>
         ) : (
           <span className="statusbar-item">Prêt</span>

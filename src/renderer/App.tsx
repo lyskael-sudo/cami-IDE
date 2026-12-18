@@ -1,5 +1,6 @@
 import { AlertTriangle, LoaderCircle, ShieldAlert, ShieldCheck, X } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
+import * as monaco from 'monaco-editor'
 import { useEditorStore } from './store/editorStore'
 import { useDebugStore, installDebugEventBridge } from './store/debugStore'
 import { useLanguageStore } from './store/languageStore'
@@ -11,6 +12,8 @@ import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TabBar } from './components/TabBar'
 import { TitleBar } from './components/TitleBar'
+import { getErrorMessage } from './store/editorStore'
+import { registerExtensionContributions } from './extensionsRuntime'
 
 const Editor = lazy(() =>
   import('./components/Editor').then(({ Editor: LazyEditor }) => ({
@@ -40,11 +43,13 @@ const WorkspaceLanguageServices = lazy(() =>
   )
 )
 
+// Implémente la logique de parent directory of.
 function parentDirectoryOf(filePath: string): string {
   const separatorIndex = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
   return separatorIndex > 0 ? filePath.slice(0, separatorIndex) : filePath
 }
 
+// Implémente la logique de begin new entry.
 function beginNewEntry(kind: 'file' | 'folder'): void {
   const store = useEditorStore.getState()
   const activePath =
@@ -66,6 +71,7 @@ function beginNewEntry(kind: 'file' | 'folder'): void {
   }
 }
 
+// Démarre or continue debug.
 function startOrContinueDebug(): void {
   const debug = useDebugStore.getState()
   if (debug.state === 'paused') {
@@ -92,6 +98,7 @@ function startOrContinueDebug(): void {
   })()
 }
 
+// Inverse debug breakpoint at cursor.
 function toggleDebugBreakpointAtCursor(): void {
   const state = useEditorStore.getState()
   const filePath =
@@ -104,6 +111,47 @@ function toggleDebugBreakpointAtCursor(): void {
   useDebugStore.getState().toggleBreakpoint(filePath, state.cursor.line, state.cursor.column)
 }
 
+// Implémente la logique de cycle open file.
+function cycleOpenFile(direction: -1 | 1): void {
+  const state = useEditorStore.getState()
+  const pane = state.splitOpen && state.activePane === 'secondary' ? 'secondary' : 'primary'
+  const currentPath = pane === 'secondary' ? state.secondaryFilePath : state.activeFilePath
+  const currentIndex = state.openFiles.findIndex((file) => file.path === currentPath)
+  if (currentIndex < 0 || state.openFiles.length < 2) {
+    return
+  }
+
+  const nextIndex = (currentIndex + direction + state.openFiles.length) % state.openFiles.length
+  const nextFile = state.openFiles[nextIndex]
+  if (nextFile) {
+    state.activateFileInPane(nextFile.path, pane)
+  }
+}
+
+// Implémente la logique de active code editor.
+function activeCodeEditor(): monaco.editor.ICodeEditor | undefined {
+  const activeElement = document.activeElement
+  if (
+    activeElement instanceof HTMLElement &&
+    activeElement.matches('input, textarea, [contenteditable="true"]') &&
+    !activeElement.closest('.monaco-editor')
+  ) {
+    return undefined
+  }
+
+  const state = useEditorStore.getState()
+  const activePath =
+    state.splitOpen && state.activePane === 'secondary'
+      ? state.secondaryFilePath
+      : state.activeFilePath
+  const editors = monaco.editor.getEditors()
+  return (
+    editors.find((editor) => editor.getModel()?.uri.fsPath === activePath) ??
+    editors.find((editor) => editor.hasTextFocus())
+  )
+}
+
+// Rend le composant App avec son interface et ses interactions.
 export function App(): React.JSX.Element {
   const workspacePath = useEditorStore((state) => state.workspace?.path ?? null)
   const workspaceTrust = useEditorStore((state) => state.workspaceTrust)
@@ -128,11 +176,46 @@ export function App(): React.JSX.Element {
   const secondaryFilePath = useEditorStore((state) => state.secondaryFilePath)
   const splitOpen = useEditorStore((state) => state.splitOpen)
   const activePane = useEditorStore((state) => state.activePane)
+  const navigationFilePath = useEditorStore((state) =>
+    state.splitOpen && state.activePane === 'secondary'
+      ? state.secondaryFilePath
+      : state.activeFilePath
+  )
   const error = useEditorStore((state) => state.error)
+  const fileNavigationHistory = useRef<{
+    workspacePath: string | null
+    paths: string[]
+    index: number
+    pendingPath: string | null
+  }>({ workspacePath: null, paths: [], index: -1, pendingPath: null })
   const dirtyCount = useEditorStore(
     (state) => state.openFiles.reduce((count, file) => count + (file.isDirty ? 1 : 0), 0)
   )
   const [hasOpenedPanel, setHasOpenedPanel] = useState(false)
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      window.electronAPI.extensions.listInstalled(),
+      window.electronAPI.extensions.listInstalledOpenVsx()
+    ]).then(
+      ([local, openVsx]) => {
+        if (active) {
+          const merged = new Map([...local, ...openVsx].map((extension) => [extension.manifest.id, extension]))
+          registerExtensionContributions([...merged.values()])
+        }
+      },
+      (cause: unknown) => {
+        if (active) {
+          useEditorStore
+            .getState()
+            .appendOutput('error', `[Extensions] ${getErrorMessage(cause)}`)
+        }
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [])
   const currentWorkspaceTrust =
     workspaceTrust?.workspacePath === workspacePath ? workspaceTrust : null
   const currentTrustDecision = currentWorkspaceTrust?.decision ?? null
@@ -155,6 +238,35 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     void useEditorStore.getState().initialize()
   }, [])
+
+  useEffect(() => {
+    const history = fileNavigationHistory.current
+    if (history.workspacePath !== workspacePath) {
+      history.workspacePath = workspacePath
+      history.paths = []
+      history.index = -1
+      history.pendingPath = null
+    }
+
+    if (!navigationFilePath) {
+      return
+    }
+
+    if (history.pendingPath === navigationFilePath) {
+      history.pendingPath = null
+      return
+    }
+    if (history.paths[history.index] === navigationFilePath) {
+      return
+    }
+
+    history.paths = history.paths.slice(0, history.index + 1)
+    history.paths.push(navigationFilePath)
+    if (history.paths.length > 100) {
+      history.paths.shift()
+    }
+    history.index = history.paths.length - 1
+  }, [navigationFilePath, workspacePath])
 
   useEffect(() => {
     useLanguageStore.getState().clearWorkspace()
@@ -236,6 +348,9 @@ export function App(): React.JSX.Element {
         case 'show-debug-console':
           store.showPanel('debug')
           break
+        case 'show-web-preview':
+          store.showPanel('web-preview')
+          break
         case 'show-settings':
           store.openSettings()
           break
@@ -268,6 +383,103 @@ export function App(): React.JSX.Element {
         case 'debug-toggle-breakpoint':
           toggleDebugBreakpointAtCursor()
           break
+        case 'editor-undo':
+        case 'editor-redo': {
+          const editor = activeCodeEditor()
+          const model = editor?.getModel()
+          if (editor && model) {
+            editor.focus()
+            if (command === 'editor-undo') {
+              model.undo()
+            } else {
+              model.redo()
+            }
+          }
+          break
+        }
+        case 'editor-cut':
+        case 'editor-copy':
+        case 'editor-paste':
+        case 'editor-select-all':
+        case 'format-document': {
+          const editor = activeCodeEditor()
+          if (editor) {
+            const actionMap: Record<string, string> = {
+              'editor-cut': 'editor.action.clipboardCutAction',
+              'editor-copy': 'editor.action.clipboardCopyAction',
+              'editor-paste': 'editor.action.clipboardPasteAction',
+              'editor-select-all': 'editor.action.selectAll',
+              'format-document': 'editor.action.formatDocument'
+            }
+            editor.focus()
+            void editor.getAction(actionMap[command])?.run()
+          }
+          break
+        }
+        case 'cursor-line-down-select':
+        case 'cursor-line-up-select':
+        case 'add-cursor-above':
+        case 'add-cursor-below':
+        case 'select-all-occurrences':
+        case 'select-next-occurrence':
+        case 'expand-selection':
+        case 'shrink-selection':
+        case 'select-line':
+        case 'go-to-definition':
+        case 'go-to-declaration':
+        case 'go-to-references':
+        case 'go-to-implementation':
+        case 'next-problem':
+        case 'prev-problem': {
+          const focused = activeCodeEditor()
+          if (focused) {
+            const actionMap: Record<string, string> = {
+              'cursor-line-down-select': 'editor.action.copyLinesDownAction',
+              'cursor-line-up-select': 'editor.action.copyLinesUpAction',
+              'add-cursor-above': 'editor.action.insertCursorAbove',
+              'add-cursor-below': 'editor.action.insertCursorBelow',
+              'select-all-occurrences': 'editor.action.selectAllMatches',
+              'select-next-occurrence': 'editor.action.addSelectionToNextFindMatch',
+              'expand-selection': 'editor.action.smartSelect.grow',
+              'shrink-selection': 'editor.action.smartSelect.shrink',
+              'select-line': 'expandLineSelection',
+              'go-to-definition': 'editor.action.revealDefinition',
+              'go-to-declaration': 'editor.action.goToDeclaration',
+              'go-to-references': 'editor.action.goToReferences',
+              'go-to-implementation': 'editor.action.goToImplementation',
+              'next-problem': 'editor.action.marker.next',
+              'prev-problem': 'editor.action.marker.prev'
+            }
+            void focused.getAction(actionMap[command])?.run()
+          }
+          break
+        }
+        case 'go-to-line': {
+          const focused = activeCodeEditor()
+          focused?.focus()
+          void focused?.getAction('editor.action.gotoLine')?.run()
+          break
+        }
+        case 'next-editor':
+        case 'previous-editor': {
+          cycleOpenFile(command === 'next-editor' ? 1 : -1)
+          break
+        }
+        case 'quick-open-side':
+          store.openCommandPalette('files-side')
+          break
+        case 'navigate-back':
+        case 'navigate-forward': {
+          const history = fileNavigationHistory.current
+          const targetIndex = history.index + (command === 'navigate-back' ? -1 : 1)
+          const targetPath = history.paths[targetIndex]
+          if (targetPath) {
+            history.index = targetIndex
+            history.pendingPath = targetPath
+            void store.openFile(targetPath)
+          }
+          break
+        }
         default:
           break
       }
@@ -334,6 +546,7 @@ export function App(): React.JSX.Element {
       void useEditorStore.getState().refreshGitStatus()
     }, 15_000)
 
+// Gère l’action ou l’événement correspondant à handle window focus.
     const handleWindowFocus = (): void => {
       void useEditorStore.getState().refreshGitStatus()
     }
@@ -372,7 +585,6 @@ export function App(): React.JSX.Element {
         className={`app-shell${sidebarOpen ? '' : ' is-sidebar-hidden'}`}
         style={
           {
-            '--sidebar-width': `${sidebarWidth}px`,
             '--sidebar-visible-width': `${sidebarOpen ? sidebarWidth : 0}px`,
             '--terminal-height': `${panelHeight}px`
           } as CSSProperties
@@ -425,30 +637,6 @@ export function App(): React.JSX.Element {
                 {workspaceTrustSaving ? 'Enregistrement…' : 'Faire confiance'}
               </button>
             </div>
-          ) : null}
-          {workspacePath && !currentTrustDecision && !workspaceTrustLoading ? (
-            // Show untrusted banner immediately if no workspace has been trusted yet
-            currentTrustDecision === 'untrusted' && (
-              <div
-                className="workspace-trust-banner"
-                role="status"
-                style={{ background: 'rgba(43, 64, 98, 0.72)', borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}
-              >
-                <ShieldAlert size={15} strokeWidth={1.9} />
-                <span>
-                  Workspace non approuvé : certaines fonctionnalités sont désactivées.
-                </span>
-                <button
-                  type="button"
-                  className="trust-banner-action"
-                  onClick={() => {
-                    void setWorkspaceTrust('trusted')
-                  }}
-                >
-                  Faire confiance
-                </button>
-              </div>
-            )
           ) : null}
           {openPathsSignature || splitOpen ? (
             <Suspense fallback={<div className="editor-area" aria-busy="true" />}>

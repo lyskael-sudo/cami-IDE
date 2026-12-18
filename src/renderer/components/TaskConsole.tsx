@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { useEditorStore } from '../store/editorStore'
 import { useTaskStore } from '../store/taskStore'
 
+// Rend le composant TaskConsole avec son interface et ses interactions.
 export function TaskConsole(): React.JSX.Element {
   const runs = useTaskStore((state) => state.runs)
   const activeRunId = useTaskStore((state) => state.activeRunId)

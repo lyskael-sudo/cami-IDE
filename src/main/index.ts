@@ -1,4 +1,5 @@
 import { app, BrowserWindow, session, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { guardWindowClose, registerIpcHandlers } from './ipcHandlers'
@@ -7,12 +8,20 @@ import { installApplicationMenu, installWindowShortcuts } from './menu'
 app.setName('Cami')
 app.setAppUserModelId('com.cami.ide')
 
+const isPreviewInstance = process.argv.includes('--cami-preview-instance')
+if (isPreviewInstance) {
+  const previewUserData = path.join(app.getPath('appData'), 'Cami Preview')
+  mkdirSync(previewUserData, { recursive: true })
+  app.setPath('userData', previewUserData)
+}
+
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 let mainWindow: BrowserWindow | null = null
 let disposeIpcHandlers: (() => void) | null = null
 const developmentUrl = process.env.VITE_DEV_SERVER_URL
 const productionEntryUrl = pathToFileURL(path.join(__dirname, '../../dist/index.html'))
 
+/** Détermine si Application Navigation. */
 function isApplicationNavigation(rawUrl: string): boolean {
   try {
     const targetUrl = new URL(rawUrl)
@@ -30,6 +39,7 @@ function isApplicationNavigation(rawUrl: string): boolean {
   }
 }
 
+/** Ouvre External Url. */
 function openExternalUrl(rawUrl: string): void {
   try {
     const url = new URL(rawUrl)
@@ -41,6 +51,7 @@ function openExternalUrl(rawUrl: string): void {
   }
 }
 
+/** Implémente l’opération « harden Web Contents ». */
 function hardenWebContents(): void {
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
@@ -71,6 +82,7 @@ function hardenWebContents(): void {
   })
 }
 
+/** Implémente l’opération « configure Session ». */
 function configureSession(): void {
   const allowedPermissions = new Set(['clipboard-read', 'clipboard-sanitized-write'])
 
@@ -83,6 +95,7 @@ function configureSession(): void {
   })
 }
 
+/** Crée Window. */
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1440,
@@ -92,7 +105,7 @@ function createWindow(): BrowserWindow {
     show: false,
     frame: false,
     autoHideMenuBar: true,
-    title: 'Cami',
+    title: isPreviewInstance ? 'Cami — Version de test' : 'Cami',
     ...(process.platform === 'linux'
       ? { icon: path.join(__dirname, '../../assets/icons/512x512.png') }
       : {}),
@@ -104,7 +117,8 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       webSecurity: true,
       allowRunningInsecureContent: false,
-      spellcheck: false
+      spellcheck: false,
+      additionalArguments: isPreviewInstance ? ['--cami-preview-instance'] : []
     }
   })
 
@@ -118,6 +132,7 @@ function createWindow(): BrowserWindow {
     }
   })
 
+  /** Envoie send Maximized State. */
   const sendMaximizedState = (): void => {
     if (!window.isDestroyed()) {
       window.webContents.send('window:maximized', window.isMaximized())

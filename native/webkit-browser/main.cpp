@@ -7,9 +7,91 @@
 #include <unistd.h>
 
 namespace {
+// Retourne la vue active dans l’onglet courant.
+WebKitWebView* current_view(cami::Browser* browser) {
+  if (!browser || !browser->notebook) return nullptr;
+  const int page = gtk_notebook_get_current_page(browser->notebook);
+  if (page < 0) return nullptr;
+  GtkWidget* widget = gtk_notebook_get_nth_page(browser->notebook, page);
+  return widget ? WEBKIT_WEB_VIEW(widget) : nullptr;
+}
+
+  // Charge l’adresse saisie ou affiche une erreur si elle est invalide.
+void on_address_activate(GtkEntry* entry, gpointer data) {
+  auto* browser = static_cast<cami::Browser*>(data);
+  WebKitWebView* view = current_view(browser);
+  if (!view) return;
+
+  const char* text = gtk_entry_get_text(entry);
+  std::string url = text ? text : "";
+  if (url.find("://") == std::string::npos && url.rfind("about:", 0) != 0) {
+    url = "http://" + url;
+  }
+  if (!cami::valid_web_url(url.c_str())) {
+    gtk_widget_error_bell(GTK_WIDGET(entry));
+    return;
+  }
+  webkit_web_view_load_uri(view, url.c_str());
+}
+
+  // Revient à la page précédente si l’historique le permet.
+void on_back_clicked(GtkButton*, gpointer data) {
+  WebKitWebView* view = current_view(static_cast<cami::Browser*>(data));
+  if (view && webkit_web_view_can_go_back(view)) webkit_web_view_go_back(view);
+}
+
+  // Avance dans l’historique si une page suivante existe.
+void on_forward_clicked(GtkButton*, gpointer data) {
+  WebKitWebView* view = current_view(static_cast<cami::Browser*>(data));
+  if (view && webkit_web_view_can_go_forward(view)) webkit_web_view_go_forward(view);
+}
+
+  // Recharge la page actuellement affichée.
+void on_reload_clicked(GtkButton*, gpointer data) {
+  WebKitWebView* view = current_view(static_cast<cami::Browser*>(data));
+  if (view) webkit_web_view_reload(view);
+}
+
+  // Crée une nouvelle page WebKit vierge.
+void on_new_tab_clicked(GtkButton*, gpointer data) {
+  auto* browser = static_cast<cami::Browser*>(data);
+  if (browser && browser->notebook) {
+    WebKitWebView* view = cami::create_view(browser, browser->next_page_id++);
+    webkit_web_view_load_uri(view, "about:blank");
+  }
+}
+
+  // Met à jour la barre d’adresse et annonce le nouvel onglet actif.
+void on_switch_page(GtkNotebook*, GtkWidget* page, guint, gpointer data) {
+  auto* browser = static_cast<cami::Browser*>(data);
+  if (!browser || !browser->url_entry || !page) return;
+  WebKitWebView* view = WEBKIT_WEB_VIEW(page);
+  const char* url = webkit_web_view_get_uri(view);
+  const char* title = webkit_web_view_get_title(view);
+  gtk_entry_set_text(GTK_ENTRY(browser->url_entry), url ? url : "");
+  const int page_id =
+      GPOINTER_TO_INT(g_object_get_data(G_OBJECT(view), "cami-page-id"));
+  JsonBuilder* builder = json_builder_new();
+  json_builder_begin_object(builder);
+  json_builder_set_member_name(builder, "event");
+  json_builder_add_string_value(builder, "activePage");
+  json_builder_set_member_name(builder, "pageId");
+  json_builder_add_int_value(builder, page_id);
+  json_builder_end_object(builder);
+  JsonNode* root = json_builder_get_root(builder);
+  cami::write_json(root);
+  json_node_free(root);
+  g_object_unref(builder);
+  if (browser->window) {
+    gtk_window_set_title(
+        GTK_WINDOW(browser->window),
+        title && *title ? title : "Cami — Navigateur WebKit");
+  }
+}
+
+  // Lit et valide un entier de configuration provenant de l’environnement.
 bool read_environment_int(const char* name, int* value, bool* present) {
   const char* raw = std::getenv(name);
-  *present = raw != nullptr;
   if (!raw) return true;
 
   char* end = nullptr;
@@ -19,12 +101,12 @@ bool read_environment_int(const char* name, int* value, bool* present) {
     return false;
   }
 
-  *value = static_cast<int>(parsed);
   return true;
 }
 
 }  // namespace
 
+  // Initialise GTK, la fenêtre WebKit et la boucle principale du navigateur.
 int main(int argc, char** argv) {
   if (argc < 2 || !*argv[1]) {
     std::cerr << "Usage: cami-webkit-browser PROFILE_DIRECTORY [URL]" << std::endl;
@@ -84,8 +166,32 @@ int main(int argc, char** argv) {
   if (has_x && has_y) {
     gtk_window_move(GTK_WINDOW(browser.window), companion_x, companion_y);
   }
+  GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  GtkWidget* toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+  gtk_container_set_border_width(GTK_CONTAINER(toolbar), 6);
+  GtkWidget* back = gtk_button_new_with_label("←");
+  GtkWidget* forward = gtk_button_new_with_label("→");
+  GtkWidget* reload = gtk_button_new_with_label("↻");
+  GtkWidget* new_tab = gtk_button_new_with_label("+");
+  browser.url_entry = gtk_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(browser.url_entry), "http://localhost:3000");
+  gtk_entry_set_activates_default(GTK_ENTRY(browser.url_entry), TRUE);
+  gtk_box_pack_start(GTK_BOX(toolbar), back, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(toolbar), forward, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(toolbar), reload, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(toolbar), browser.url_entry, TRUE, TRUE, 0);
+  gtk_box_pack_start(GTK_BOX(toolbar), new_tab, FALSE, FALSE, 0);
+  g_signal_connect(browser.url_entry, "activate", G_CALLBACK(on_address_activate), &browser);
+  g_signal_connect(back, "clicked", G_CALLBACK(on_back_clicked), &browser);
+  g_signal_connect(forward, "clicked", G_CALLBACK(on_forward_clicked), &browser);
+  g_signal_connect(reload, "clicked", G_CALLBACK(on_reload_clicked), &browser);
+  g_signal_connect(new_tab, "clicked", G_CALLBACK(on_new_tab_clicked), &browser);
+  gtk_box_pack_start(GTK_BOX(content), toolbar, FALSE, FALSE, 0);
   browser.notebook = GTK_NOTEBOOK(gtk_notebook_new());
-  gtk_container_add(GTK_CONTAINER(browser.window), GTK_WIDGET(browser.notebook));
+  gtk_notebook_set_scrollable(browser.notebook, TRUE);
+  g_signal_connect(browser.notebook, "switch-page", G_CALLBACK(on_switch_page), &browser);
+  gtk_box_pack_start(GTK_BOX(content), GTK_WIDGET(browser.notebook), TRUE, TRUE, 0);
+  gtk_container_add(GTK_CONTAINER(browser.window), content);
   g_signal_connect(browser.window, "delete-event", G_CALLBACK(cami::on_delete_event), nullptr);
   g_signal_connect(browser.window, "destroy", G_CALLBACK(cami::on_window_destroyed), &browser);
   WebKitWebView* initial_view = cami::create_view(&browser, 0);

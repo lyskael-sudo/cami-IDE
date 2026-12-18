@@ -16,14 +16,18 @@ const AIProviderAdapter = require('./base');
 const HACKERAI_URL = 'https://hacker.ai';
 
 class HackerAIProvider extends AIProviderAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('hackerai');
     this.selectors = {};
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   get url()   { return HACKERAI_URL; }
+  // Retourne le nom lisible du fournisseur.
   get label() { return 'HackerAI'; }
 
+  // Lève une erreur si l’intégration reste non implémentée.
   ensureImplemented() {
     throw new Error(
       'Provider HackerAI non encore implémenté — fournir les sélecteurs dans ' +

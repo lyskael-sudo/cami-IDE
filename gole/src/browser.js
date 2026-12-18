@@ -14,6 +14,7 @@ const { getAIProvider }     = require('./providers');
 // overrode GOLE_URL in config (which then wins over the provider's URL).
 const DEFAULT_DEEPSEEK_URL = 'https://chat.deepseek.com';
 
+// Détecte un avis indiquant que le compte fournisseur est suspendu.
 function accountSuspensionNotice(bodyText, providerName = 'DeepSeek') {
   const text = String(bodyText || '').replace(/\s+/g, ' ').trim();
   if (!/(?:account.{0,100}suspended|suspended.{0,100}account|compte.{0,100}suspendu[e]?|suspendu[e]?.{0,100}compte)/i.test(text)) {
@@ -31,6 +32,7 @@ function accountSuspensionNotice(bodyText, providerName = 'DeepSeek') {
  * A second launch on it is handed to that browser (extra window there, cryptic
  * "context closed" here), so refuse early. Stale lock (dead PID) → let Chromium handle it.
  */
+// Vérifie qu’aucun autre processus n’utilise le profil navigateur.
 function assertProfileFree(sessionDir) {
   let pid;
   try { pid = Number(require('fs').readlinkSync(path.join(sessionDir, 'SingletonLock')).split('-').pop()); }
@@ -51,11 +53,12 @@ function assertProfileFree(sessionDir) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class DeepSeekBrowser {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(browserName, providerName) {
     this.browserName = browserName || config.BROWSER || 'chromium';
     this.adapter     = getBrowserAdapter(this.browserName);
     this.provider    = getAIProvider(providerName || config.AI || 'deepseek');
-    this._apiMode = this.provider.name === 'openai-compatible';
+    this._apiMode = ['openai-compatible', 'openrouter'].includes(this.provider.name);
     this._apiMessages = [];
     this._apiPendingReply = null;
     this._apiAbortController = null;
@@ -72,9 +75,11 @@ class DeepSeekBrowser {
   }
 
   /** Current selector bank (provider defaults + user overrides). */
+  // Retourne la banque de sélecteurs résolus du fournisseur.
   get SEL() { return this.provider.resolvedSelectors; }
 
   /** URL to open: explicit GOLE_URL override wins, else the provider's own URL. */
+  // Retourne l’URL de conversation, avec priorité à la configuration locale.
   get _url() {
     if (config.GOLE_URL && config.GOLE_URL !== DEFAULT_DEEPSEEK_URL) return config.GOLE_URL;
     return this.provider.url;
@@ -83,11 +88,13 @@ class DeepSeekBrowser {
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   /** Session directory isolated per browser and per AI provider. */
+  // Retourne le dossier isolé pour le profil du navigateur et du fournisseur.
   _sessionDir() {
     const base  = path.resolve(config.SESSION_DIR);
     return path.join(base, this.browserName, this.provider.name);
   }
 
+  // Lance le navigateur configuré.
   async launch() {
     if (this._apiMode) {
       this.provider.ensureImplemented();
@@ -123,6 +130,7 @@ class DeepSeekBrowser {
     logger.success('Browser ready!');
   }
 
+  // Ferme proprement la ressource ouverte.
   async close() {
     if (this._closed) return;
     this._closed = true;
@@ -134,6 +142,7 @@ class DeepSeekBrowser {
     try { await this.context?.close(); } catch {}
   }
 
+  // Arrête l’opération en cours.
   stop() {
     if (this._apiMode) {
       this.abort = true;
@@ -142,6 +151,7 @@ class DeepSeekBrowser {
   }
 
   /** Restart the browser in headless / headed mode (session dir is kept) */
+  // Relance le navigateur après une fermeture ou une récupération.
   async relaunch(headless) {
     if (this._apiMode) {
       this._apiMessages = [];
@@ -162,6 +172,7 @@ class DeepSeekBrowser {
    * usual sendMessage/waitForResponse/newChat methods. Close it with
    * `tab.page.close()`, not `tab.close()` — that would close the whole context.
    */
+  // Ouvre un nouvel onglet et retourne sa page.
   async openTab() {
     const page = await this.context.newPage();
     const tab  = Object.create(DeepSeekBrowser.prototype);
@@ -194,6 +205,7 @@ class DeepSeekBrowser {
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
+  // Navigue vers une adresse avec gestion des erreurs.
   async _navigate(url) {
     try {
       await this.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -203,6 +215,7 @@ class DeepSeekBrowser {
     }
   }
 
+  // Ouvre ou réinitialise une nouvelle conversation.
   async newChat() {
     if (this._apiMode) {
       this._apiMessages = [];
@@ -229,6 +242,7 @@ class DeepSeekBrowser {
 
   // ── Login handling ─────────────────────────────────────────────────────────
 
+  // Attend une session valide ou déclenche la récupération de connexion.
   async _ensureLoggedIn() {
     const suspension = await this._accountSuspensionNotice();
     if (suspension) throw new Error(suspension);
@@ -270,6 +284,7 @@ class DeepSeekBrowser {
     throw new Error('Login timed out after five minutes. Please try again.');
   }
 
+  // Détecte si le fournisseur demande une connexion.
   async _isLoginRequired() {
     return this.page.evaluate(() => {
       const path = window.location.pathname.toLowerCase();
@@ -286,11 +301,13 @@ class DeepSeekBrowser {
     });
   }
 
+  // Détecte une suspension explicite du compte fournisseur.
   async _accountSuspensionNotice() {
     const bodyText = await this.page.evaluate(() => document.body?.innerText || '');
     return accountSuspensionNotice(bodyText, this.provider?.label || 'DeepSeek');
   }
 
+  // Réessaie l’action après récupération de la connexion.
   async _recoverFromLogin() {
     const suspension = await this._accountSuspensionNotice();
     if (suspension) throw new Error(suspension);
@@ -314,6 +331,7 @@ class DeepSeekBrowser {
   }
 
   /** True when the last assistant message exists and is already finished. */
+  // Vérifie si une réponse est arrivée pendant la reprise de session.
   async _replyAlreadyArrived() {
     try {
       const text = await this._extractLastMessage();
@@ -324,6 +342,7 @@ class DeepSeekBrowser {
     }
   }
 
+  // Affiche les consignes permettant de reconnecter le compte.
   _printLoginBanner() {
     console.log('');
     logger.warn('╔══════════════════════════════════════════════╗');
@@ -335,6 +354,7 @@ class DeepSeekBrowser {
     console.log('');
   }
 
+  // Attend que l’utilisateur confirme la fin de la connexion.
   async _waitForEnter() {
     return new Promise(resolve => {
       const stdin   = process.stdin;
@@ -344,6 +364,7 @@ class DeepSeekBrowser {
       if (stdin.isTTY) stdin.setRawMode(false);
       stdin.resume();
 
+      // Gère r.
       const handler = chunk => {
         const s = chunk.toString();
         if (s.includes('\n') || s.includes('\r')) {
@@ -360,6 +381,7 @@ class DeepSeekBrowser {
 
   // ── Sending Messages ───────────────────────────────────────────────────────
 
+  // Envoie un message au fournisseur dans la session active.
   async sendMessage(text) {
     if (this._apiMode) {
       const baseUrl = String(process.env.CAMI_GOLE_OPENAI_BASE_URL || 'http://localhost:11434/v1').trim().replace(/\/+$/, '');
@@ -459,6 +481,7 @@ class DeepSeekBrowser {
     await this.page.waitForTimeout(500);
   }
 
+  // Recherche le champ de saisie utilisable.
   async _findInput() {
     for (const sel of this.SEL.inputBox) {
       try {
@@ -484,6 +507,7 @@ class DeepSeekBrowser {
     );
   }
 
+  // Clique sur le bouton d’envoi disponible.
   async _clickSendButton() {
     for (const sel of this.SEL.sendButton) {
       try {
@@ -509,6 +533,7 @@ class DeepSeekBrowser {
    *  4. When the text has not changed for STABLE_DELAY ms AND
    *     no stop/loading indicator is visible → done.
    */
+  // Attend puis extrait la réponse du fournisseur.
   async waitForResponse(expectNew = true) {
     if (this._apiMode) {
       if (this.abort) {
@@ -529,6 +554,7 @@ class DeepSeekBrowser {
    * Core polling loop. Split out so a mid-flight login recovery can restart it
    * without losing the abort flag or re-running the 12 s "new message" phase.
    */
+  // Attend que la réponse cesse d’évoluer.
   async _awaitStableReply(expectNew) {
     const timeout     = config.RESPONSE_TIMEOUT;
     const stableDelay = config.STABLE_DELAY;
@@ -615,6 +641,7 @@ class DeepSeekBrowser {
   // ── DOM Extraction ─────────────────────────────────────────────────────────
 
   /** Count how many "response" blocks are visible */
+  // Compte les messages présents dans l’interface.
   async _getMessageCount() {
     return await this.page.evaluate(candidates => {
       for (const sel of candidates) {
@@ -627,6 +654,7 @@ class DeepSeekBrowser {
   }
 
   /** Extract the text of the last assistant message — including code blocks */
+  // Extrait le texte du dernier message du fournisseur.
   async _extractLastMessage() {
     return await this.page.evaluate(directSelectors => {
 
@@ -634,10 +662,12 @@ class DeepSeekBrowser {
       // Walks the DOM and reconstructs text, re-adding fence markers for code
       // blocks so the parser can recognise tool_call fences even after the
       // browser markdown renderer has converted them to <pre><code> elements.
+      // Retourne tout le texte visible du contenu courant.
       function getFullText(el) {
         if (!el) return '';
         let result = '';
 
+        // Parcourt récursivement les éléments ciblés.
         function walk(node) {
           if (node.nodeType === Node.TEXT_NODE) {
             result += node.textContent;
@@ -651,6 +681,7 @@ class DeepSeekBrowser {
 
           // Tables → markdown pipe rows so the terminal can render them
           if (tag === 'table') {
+            // Accède à une cellule sélectionnée dans la structure courante.
             const cell = c => (c.innerText || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim();
             const rows = Array.from(node.querySelectorAll('tr')).map(tr =>
               '| ' + Array.from(tr.children).map(cell).join(' | ') + ' |');
@@ -750,6 +781,7 @@ class DeepSeekBrowser {
   }
 
   /** Click DeepSeek's "stop generating" button if it is showing */
+  // Clique sur le contrôle d’arrêt lorsque disponible.
   async _clickStop() {
     for (const sel of this.SEL.stopButton) {
       try {
@@ -760,6 +792,7 @@ class DeepSeekBrowser {
   }
 
   /** If the "server unavailable" banner is up, click Continue/Retry. Returns true if banner seen. */
+  // Gère une réponse temporairement occupée du serveur.
   async _handleServerBusy() {
     // Only sites that declare a busy banner have one (DeepSeek); others skip.
     if (!this.provider.busyPattern) return false;
@@ -787,6 +820,7 @@ class DeepSeekBrowser {
   }
 
   /** True if the AI is still streaming / generating */
+  // Détecte si le fournisseur est encore en cours de génération.
   async _isGenerating() {
     return await this.page.evaluate(selectors => selectors.some(sel => {
       const el = document.querySelector(sel);
@@ -798,6 +832,7 @@ class DeepSeekBrowser {
 
   // ── Text Cleanup ───────────────────────────────────────────────────────────
 
+  // Nettoie le texte extrait pour l’usage applicatif.
   _cleanText(text) {
     if (!text) return '';
 
@@ -819,6 +854,7 @@ class DeepSeekBrowser {
    * Dump useful DOM information to stdout.
    * Called by `gole --calibrate`.
    */
+  // Capture des informations diagnostiques utiles au débogage.
   async dumpDebugInfo() {
     const info = await this.page.evaluate(() => {
       const classFreq = {};
@@ -860,6 +896,7 @@ class DeepSeekBrowser {
   }
 
   /** Take a screenshot (for debugging) */
+  // Prend une capture de la page courante.
   async screenshot(filePath = path.join(os.tmpdir(), 'gole-debug.png')) {
     await this.page.screenshot({ path: filePath, fullPage: false });
     logger.info(`Screenshot saved: ${filePath}`);

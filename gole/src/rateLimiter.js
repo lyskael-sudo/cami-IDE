@@ -7,6 +7,7 @@
  * push that one account's total send rate past perSec / perMin combined.
  */
 class RateLimiter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor({ perSec, perMin }) {
     this.perSec = perSec;
     this.perMin = perMin;
@@ -14,6 +15,7 @@ class RateLimiter {
   }
 
   /** Resolves once a slot is free under both caps, then reserves it. */
+  // Acquiert une autorisation en respectant le débit autorisé.
   async take() {
     for (;;) {
       const now = Date.now();

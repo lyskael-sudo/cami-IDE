@@ -25,13 +25,18 @@ const CANDIDATES = {
 const TOR_PROXY = { server: 'socks5://127.0.0.1:9050' };
 
 class TorAdapter extends BrowserAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('tor');
     this._path = detectExecutable(CANDIDATES);
   }
+  // Expose le type Playwright associé à cette implémentation.
   get playwrightType() { return 'firefox'; }
+  // Détermine le chemin de l’exécutable navigateur.
   getExecutablePath() { return this._path; }
+  // Retourne la configuration réseau utilisée pour le proxy.
   getProxyConfig() { return TOR_PROXY; }
+  // Vérifie ou installe les dépendances nécessaires au navigateur.
   ensureAvailable() {
     if (!this._path) {
       throw new Error(

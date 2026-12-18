@@ -1,42 +1,33 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { MenuCommand } from '../menuCommands'
+import type {
+  ExtensionMarketplace,
+  InstalledExtension,
+  OpenVsxExtension
+} from '../extensions'
 
-export type MenuCommand =
-  | 'open-workspace'
-  | 'save-active'
-  | 'save-all'
-  | 'close-active-tab'
-  | 'close-all-tabs'
-  | 'toggle-terminal'
-  | 'toggle-panel'
-  | 'toggle-sidebar'
-  | 'focus-search'
-  | 'quick-open'
-  | 'command-palette'
-  | 'new-file'
-  | 'new-folder'
-  | 'split-editor'
-  | 'close-split-editor'
-  | 'show-problems'
-  | 'show-output'
-  | 'show-git'
-  | 'show-debug'
-  | 'show-tasks'
-  | 'show-debug-console'
-  | 'show-symbols'
-  | 'workspace-symbols'
-  | 'run-task'
-  | 'debug-start-or-continue'
-  | 'debug-stop'
-  | 'debug-step-over'
-  | 'debug-step-into'
-  | 'debug-step-out'
-  | 'debug-toggle-breakpoint'
-  | 'format-document'
-  | 'show-settings'
+export type { MenuCommand } from '../menuCommands'
 
 export type CloseDialogAction = 'save' | 'discard' | 'cancel'
 
-export type PanelView = 'terminal' | 'problems' | 'output' | 'tasks' | 'debug'
+export type PanelView =
+  | 'terminal'
+  | 'problems'
+  | 'output'
+  | 'tasks'
+  | 'debug'
+  | 'web-preview'
+
+export type BrowserPreviewEngine = 'chromium' | 'webkit'
+export type WebPreviewServerMode = 'static' | 'php'
+
+export type BrowserPreviewEvent =
+  | { type: 'state'; state: 'opening' | 'open' | 'closed'; engine?: BrowserPreviewEngine }
+  | { type: 'navigation'; url: string }
+  | { type: 'title'; title: string }
+  | { type: 'error'; message: string }
+  | { type: 'server'; state: 'started' | 'stopped'; mode?: WebPreviewServerMode; url?: string }
+  | { type: 'server-output'; text: string }
 
 export interface WorkspaceInfo {
   path: string
@@ -316,13 +307,23 @@ export type GoleChatEvent =
       isError: boolean
       requestId?: string | null
     }
+  | {
+      type: 'tool-approval-needed'
+      approvalId: string
+      name: string
+      args: Record<string, unknown>
+      requestId?: string | null
+    }
+  | { type: 'tool-approval-expired'; approvalId: string; requestId?: string | null }
   | { type: 'assistant'; text: string; requestId?: string | null }
   | { type: 'login-required'; message: string; requestId?: string | null }
   | { type: 'login-restored'; requestId?: string | null }
+  | { type: 'session-reset' }
+  | { type: 'session-reset-error'; message: string }
   | { type: 'error'; message: string; requestId?: string | null }
 
 export type GoleBrowser = 'cami-browser' | 'chromium' | 'firefox' | 'brave' | 'librewolf' | 'tor'
-export type GoleAIProvider = 'deepseek' | 'gemini' | 'openai-compatible'
+export type GoleAIProvider = 'deepseek' | 'gemini' | 'openai-compatible' | 'openrouter'
 
 export interface GoleOpenAICompatiblePreferences {
   baseUrl: string
@@ -334,6 +335,7 @@ export interface GolePreferences {
   browser: GoleBrowser
   ai: GoleAIProvider
   openaiCompatible?: GoleOpenAICompatiblePreferences
+  openrouter?: GoleOpenAICompatiblePreferences
 }
 
 export interface TaskDefinition {
@@ -640,16 +642,47 @@ export interface GoleAPI {
   getPreferences: () => Promise<GolePreferences>
   setPreferences: (preferences: GolePreferences) => Promise<void>
   send: (text: string, preferences: GolePreferences) => Promise<void>
+  newSession: () => Promise<void>
   stop: () => Promise<void>
+  approveTool: (approvalId: string, approved: boolean) => Promise<void>
   onEvent: (listener: (event: GoleChatEvent) => void) => () => void
 }
 
+export interface ExtensionAPI {
+  marketplace: () => Promise<ExtensionMarketplace>
+  listInstalled: () => Promise<InstalledExtension[]>
+  install: (id: string) => Promise<void>
+  installLocal: () => Promise<InstalledExtension | null>
+  setEnabled: (id: string, enabled: boolean) => Promise<void>
+  uninstall: (id: string) => Promise<void>
+  searchOpenVsx: (query: string) => Promise<OpenVsxExtension[]>
+  installOpenVsx: (id: string) => Promise<InstalledExtension>
+  uninstallOpenVsx: (id: string) => Promise<void>
+  listInstalledOpenVsx: () => Promise<InstalledExtension[]>
+  setEnabledOpenVsx: (id: string, enabled: boolean) => Promise<void>
+  readOpenVsxGrammar: (id: string, grammarPath: string) => Promise<string>
+}
+
 export interface MenuAPI {
+  execute: (command: MenuCommand) => Promise<void>
   onCommand: (listener: (command: MenuCommand) => void) => () => void
+}
+
+export interface BrowserPreviewAPI {
+  open: (engine: BrowserPreviewEngine, url: string) => Promise<void>
+  navigate: (url: string) => Promise<void>
+  back: () => Promise<void>
+  forward: () => Promise<void>
+  reload: () => Promise<void>
+  close: () => Promise<void>
+  startServer: (mode: WebPreviewServerMode) => Promise<string>
+  stopServer: () => Promise<void>
+  onEvent: (listener: (event: BrowserPreviewEvent) => void) => () => void
 }
 
 export interface ElectronAPI {
   platform: NodeJS.Platform
+  previewInstance: boolean
   window: WindowAPI
   workspace: WorkspaceAPI
   git: GitAPI
@@ -660,9 +693,12 @@ export interface ElectronAPI {
   app: AppAPI
   terminal: TerminalAPI
   gole: GoleAPI
+  extensions: ExtensionAPI
   menu: MenuAPI
+  browserPreview: BrowserPreviewAPI
 }
 
+/** Abonne un écouteur à un canal IPC et retourne sa fonction de désabonnement. */
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const wrapped = (_event: IpcRendererEvent, payload: T): void => {
     listener(payload)
@@ -676,6 +712,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 
 const electronAPI: ElectronAPI = {
   platform: process.platform,
+  previewInstance: process.argv.includes('--cami-preview-instance'),
 
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
@@ -818,11 +855,40 @@ const electronAPI: ElectronAPI = {
     getPreferences: () => ipcRenderer.invoke('gole:preferences:get'),
     setPreferences: (preferences) => ipcRenderer.invoke('gole:preferences:set', preferences),
     send: (text, preferences) => ipcRenderer.invoke('gole-chat:send', text, preferences),
+    newSession: () => ipcRenderer.invoke('gole-chat:new-session'),
     stop: () => ipcRenderer.invoke('gole-chat:stop'),
+    approveTool: (approvalId, approved) =>
+      ipcRenderer.invoke('gole-chat:approve-tool', approvalId, approved),
     onEvent: (listener) => subscribe<GoleChatEvent>('gole-chat:event', listener)
   },
+  extensions: {
+    marketplace: () => ipcRenderer.invoke('extensions:marketplace'),
+    listInstalled: () => ipcRenderer.invoke('extensions:list-installed'),
+    install: (id) => ipcRenderer.invoke('extensions:install', id),
+    installLocal: () => ipcRenderer.invoke('extensions:install-local'),
+    setEnabled: (id, enabled) => ipcRenderer.invoke('extensions:set-enabled', id, enabled),
+    uninstall: (id) => ipcRenderer.invoke('extensions:uninstall', id),
+    searchOpenVsx: (query) => ipcRenderer.invoke('open-vsx:search', query),
+    installOpenVsx: (id) => ipcRenderer.invoke('open-vsx:install', id),
+    uninstallOpenVsx: (id) => ipcRenderer.invoke('open-vsx:uninstall', id),
+    listInstalledOpenVsx: () => ipcRenderer.invoke('open-vsx:list-installed'),
+    setEnabledOpenVsx: (id, enabled) => ipcRenderer.invoke('open-vsx:set-enabled', id, enabled),
+    readOpenVsxGrammar: (id, grammarPath) => ipcRenderer.invoke('open-vsx:read-grammar', id, grammarPath)
+  },
   menu: {
+    execute: (command) => ipcRenderer.invoke('menu:execute', command),
     onCommand: (listener) => subscribe<MenuCommand>('menu:command', listener)
+  },
+  browserPreview: {
+    open: (engine, url) => ipcRenderer.invoke('browser-preview:open', engine, url),
+    navigate: (url) => ipcRenderer.invoke('browser-preview:navigate', url),
+    back: () => ipcRenderer.invoke('browser-preview:back'),
+    forward: () => ipcRenderer.invoke('browser-preview:forward'),
+    reload: () => ipcRenderer.invoke('browser-preview:reload'),
+    close: () => ipcRenderer.invoke('browser-preview:close'),
+    startServer: (mode) => ipcRenderer.invoke('browser-preview:server-start', mode),
+    stopServer: () => ipcRenderer.invoke('browser-preview:server-stop'),
+    onEvent: (listener) => subscribe<BrowserPreviewEvent>('browser-preview:event', listener)
   }
 }
 

@@ -9,6 +9,7 @@ const config = require('./config');
 //  System prompt — sent as the first message
 // ─────────────────────────────────────────────
 
+// Construit les instructions système transmises au modèle.
 function buildSystemPrompt(subagentInfo, providerLabel) {
   const toolDocs = getToolDescriptions();
   const cwd      = config.WORKING_DIR;
@@ -179,6 +180,7 @@ function buildSystemPrompt(subagentInfo, providerLabel) {
 // ─────────────────────────────────────────────
 
 class ConversationManager {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     this.messages      = [];
     this.primed        = false; // true once the chat already holds the system prompt
@@ -186,6 +188,7 @@ class ConversationManager {
   }
 
   /** Follow-up task in an already-primed chat (no system prompt resend). */
+  // Prépare le message suivant à partir du contexte.
   buildFollowUpMessage(task) {
     const content = 'USER FOLLOW-UP TASK:\n──────────────────\n' + task;
     this.messages.push({ role: 'user', content: content });
@@ -193,11 +196,13 @@ class ConversationManager {
   }
 
   /** Total chars exchanged in this chat (incl. resumed history). */
+  // Compte les caractères significatifs du texte.
   get chars() {
     return this.baseChars + this.messages.reduce(function(n, m) { return n + m.content.length; }, 0);
   }
 
   /** Rough token estimate (~3 chars/token: safe for mixed RU/EN/code). */
+  // Estime le nombre de jetons du contenu.
   get estimatedTokens() {
     return Math.ceil(this.chars / 3);
   }
@@ -206,6 +211,7 @@ class ConversationManager {
    * Build the very first user message that includes the system prompt,
    * working-directory context, and the user's task.
    */
+  // Construit le premier message de la conversation.
   buildFirstMessage(task, workingDirListing, subagentInfo, providerLabel) {
     this.primed        = true;
 
@@ -231,6 +237,7 @@ class ConversationManager {
   /**
    * Add a tool result as a user-turn message (feeding results back to the AI).
    */
+  // Ajoute le résultat d’un outil au contexte.
   addToolResult(toolName, result, isError) {
     const status  = isError ? 'ERROR' : 'SUCCESS';
     const content = [
@@ -248,6 +255,7 @@ class ConversationManager {
   /**
    * Add an assistant message (the AI's raw response).
    */
+  // Ajoute une réponse de l’assistant au contexte.
   addAssistantMessage(content) {
     this.messages.push({ role: 'assistant', content: content });
   }
@@ -256,6 +264,7 @@ class ConversationManager {
    * Remove the last recorded message. Used to drop a partial assistant message
    * that was read mid-stream, before re-reading the finished response.
    */
+  // Retire le dernier message du contexte.
   popLastMessage() {
     this.messages.pop();
   }
@@ -263,6 +272,7 @@ class ConversationManager {
   /**
    * Export the full conversation as a readable text log.
    */
+  // Exporte le journal conversationnel courant.
   exportLog() {
     return this.messages.map(function(m) {
       const header = m.role === 'user' ? 'USER' : 'ASSISTANT';

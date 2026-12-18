@@ -13,14 +13,18 @@ const AIProviderAdapter = require('./base');
 const VENICE_URL = 'https://venice.ai/chat';
 
 class VeniceProvider extends AIProviderAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('venice');
     this.selectors = {};
   }
 
+  // Retourne l’adresse du service ou du fournisseur.
   get url()   { return VENICE_URL; }
+  // Retourne le nom lisible du fournisseur.
   get label() { return 'Venice'; }
 
+  // Lève une erreur si l’intégration reste non implémentée.
   ensureImplemented() {
     throw new Error(
       'Provider Venice non encore implémenté — fournir les sélecteurs dans ' +

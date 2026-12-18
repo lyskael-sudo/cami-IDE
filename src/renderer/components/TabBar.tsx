@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Columns2, Copy, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   useEditorStore,
@@ -11,6 +11,7 @@ interface TabBarProps {
   pane: EditorPane
 }
 
+// Rend le composant TabBar avec son interface et ses interactions.
 export function TabBar({ pane }: TabBarProps): React.JSX.Element {
   const openFiles = useEditorStore((state) => state.openFiles)
   const activeFilePath = useEditorStore((state) =>
@@ -22,8 +23,30 @@ export function TabBar({ pane }: TabBarProps): React.JSX.Element {
   const reorderOpenFiles = useEditorStore((state) => state.reorderOpenFiles)
   const [draggingPath, setDraggingPath] = useState<string | null>(null)
   const [dropTargetPath, setDropTargetPath] = useState<string | null>(null)
+  const [contextMenu, setContextMenu] = useState<{
+    x: number
+    y: number
+    filePath: string
+  } | null>(null)
   const tabElements = useRef(new Map<string, HTMLDivElement>())
   const activeTabElement = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!contextMenu) return
+
+// Implémente la logique de dismiss.
+    const dismiss = (): void => setContextMenu(null)
+// Gère l’action ou l’événement correspondant à on key down.
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') dismiss()
+    }
+    window.addEventListener('pointerdown', dismiss)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', dismiss)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [contextMenu])
 
   useEffect(() => {
     activeTabElement.current?.scrollIntoView({
@@ -33,12 +56,14 @@ export function TabBar({ pane }: TabBarProps): React.JSX.Element {
     })
   }, [activeFilePath])
 
+// Gère l’action ou l’événement correspondant à handle close.
   const handleClose = (event: React.MouseEvent, file: OpenFile): void => {
     event.preventDefault()
     event.stopPropagation()
     void closeFile(file.path)
   }
 
+// Implémente la logique de focus tab at.
   const focusTabAt = (index: number): void => {
     const target = openFiles[index]
     if (!target) {
@@ -51,6 +76,7 @@ export function TabBar({ pane }: TabBarProps): React.JSX.Element {
     })
   }
 
+// Gère l’action ou l’événement correspondant à handle key down.
   const handleKeyDown = (
     event: KeyboardEvent<HTMLDivElement>,
     file: OpenFile,
@@ -129,6 +155,15 @@ export function TabBar({ pane }: TabBarProps): React.JSX.Element {
                   void closeFile(file.path)
                 }
               }}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                setContextMenu({
+                  x: Math.max(8, Math.min(event.clientX, window.innerWidth - 234)),
+                  y: Math.max(8, Math.min(event.clientY, window.innerHeight - 190)),
+                  filePath: file.path
+                })
+              }}
               onKeyDown={(event) => {
                 handleKeyDown(event, file, index)
               }}
@@ -184,7 +219,86 @@ export function TabBar({ pane }: TabBarProps): React.JSX.Element {
           )
         })}
       </div>
-      {openFiles.length > 1 ? (
+        {contextMenu ? (
+          <div
+            className="tree-context-menu tab-context-menu"
+            role="menu"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="context-menu-item"
+              onClick={() => {
+                const file = openFiles.find((candidate) => candidate.path === contextMenu.filePath)
+                setContextMenu(null)
+                if (!file) return
+                void navigator.clipboard.writeText(file.path).catch(() => {
+                  useEditorStore.setState({ error: 'Impossible de copier le chemin du fichier.' })
+                })
+              }}
+            >
+              <Copy size={14} strokeWidth={1.8} />
+              Copier le chemin
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="context-menu-item"
+              onClick={() => {
+                const filePath = contextMenu.filePath
+                const otherPane: EditorPane = pane === 'primary' ? 'secondary' : 'primary'
+                setContextMenu(null)
+                const state = useEditorStore.getState()
+                if (otherPane === 'secondary' && !state.splitOpen) {
+                  state.toggleSplit()
+                }
+                useEditorStore.getState().activateFileInPane(filePath, otherPane)
+              }}
+            >
+              <Columns2 size={14} strokeWidth={1.8} />
+              Ouvrir dans l’autre volet
+            </button>
+            <div className="context-menu-separator" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="context-menu-item"
+              onClick={() => {
+                const filePath = contextMenu.filePath
+                setContextMenu(null)
+                void closeFile(filePath)
+              }}
+            >
+              <X size={14} strokeWidth={1.8} />
+              Fermer
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="context-menu-item"
+              onClick={() => {
+                const keepPath = contextMenu.filePath
+                setContextMenu(null)
+                void (async () => {
+                  for (const file of [...useEditorStore.getState().openFiles]) {
+                    if (file.path === keepPath) continue
+                    await closeFile(file.path)
+                    if (useEditorStore.getState().openFiles.some((open) => open.path === file.path)) {
+                      break
+                    }
+                  }
+                })()
+              }}
+            >
+              <X size={14} strokeWidth={1.8} />
+              Fermer les autres onglets
+            </button>
+          </div>
+        ) : null}
+        {openFiles.length > 1 ? (
         <button
           type="button"
           className="tabbar-action"

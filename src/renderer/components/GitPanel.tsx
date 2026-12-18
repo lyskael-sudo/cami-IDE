@@ -15,6 +15,7 @@ import type { GitChange, GitFileStatusCode } from '../../preload'
 import { useEditorStore } from '../store/editorStore'
 import { formatShortcut } from './shortcutLabels'
 
+// Implémente la logique de status label.
 function statusLabel(status: GitFileStatusCode): string {
   switch (status) {
     case 'M':
@@ -36,6 +37,7 @@ function statusLabel(status: GitFileStatusCode): string {
   }
 }
 
+// Implémente la logique de split relative path.
 function splitRelativePath(relativePath: string): { name: string; directory: string } {
   const index = relativePath.lastIndexOf('/')
   return index >= 0
@@ -43,6 +45,7 @@ function splitRelativePath(relativePath: string): { name: string; directory: str
     : { name: relativePath, directory: '' }
 }
 
+// Rend le composant GitChangeRow avec son interface et ses interactions.
 function GitChangeRow({
   change,
   staged,
@@ -119,6 +122,7 @@ function GitChangeRow({
   )
 }
 
+// Rend le composant GitSection avec son interface et ses interactions.
 function GitSection({
   title,
   changes,
@@ -186,6 +190,7 @@ function GitSection({
   )
 }
 
+// Rend le composant GitPanel avec son interface et ses interactions.
 export function GitPanel(): React.JSX.Element {
   const workspace = useEditorStore((state) => state.workspace)
   const repository = useEditorStore((state) => state.gitRepository)

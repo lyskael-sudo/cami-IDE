@@ -19,6 +19,7 @@ import type { DebugScope, DebugVariable } from '../../preload'
 import { useDebugStore } from '../store/debugStore'
 import { useEditorStore } from '../store/editorStore'
 
+// Rend le composant DebugVariableNode avec son interface et ses interactions.
 function DebugVariableNode({
   variable,
   depth
@@ -130,6 +131,7 @@ function DebugVariableNode({
   )
 }
 
+// Rend le composant DebugScopeView avec son interface et ses interactions.
 function DebugScopeView({ scope }: { scope: DebugScope }): React.JSX.Element {
   const [expanded, setExpanded] = useState(scope.expensive !== true)
   const [variables, setVariables] = useState<DebugVariable[]>([])
@@ -209,6 +211,7 @@ function DebugScopeView({ scope }: { scope: DebugScope }): React.JSX.Element {
   )
 }
 
+// Rend le composant DebugPanel avec son interface et ses interactions.
 export function DebugPanel(): React.JSX.Element {
   const sessionState = useDebugStore((state) => state.state)
   const sessionName = useDebugStore((state) => state.sessionName)

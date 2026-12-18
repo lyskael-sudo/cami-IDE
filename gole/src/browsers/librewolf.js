@@ -20,12 +20,16 @@ const CANDIDATES = {
 };
 
 class LibreWolfAdapter extends BrowserAdapter {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor() {
     super('librewolf');
     this._path = detectExecutable(CANDIDATES);
   }
+  // Expose le type Playwright associé à cette implémentation.
   get playwrightType() { return 'firefox'; }
+  // Détermine le chemin de l’exécutable navigateur.
   getExecutablePath() { return this._path; }
+  // Vérifie ou installe les dépendances nécessaires au navigateur.
   ensureAvailable() {
     if (!this._path) {
       throw new Error(

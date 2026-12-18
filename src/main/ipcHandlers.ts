@@ -13,7 +13,13 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import type { IPty } from 'node-pty'
+import { isMenuCommand } from '../menuCommands'
 import { GoleChatManager } from './goleChat'
+import { ExtensionManager } from './extensions'
+import { OpenVsxService } from './openVsxService'
+import {
+  BrowserPreviewManager
+} from './browserPreview'
 import type {
   CloseDialogAction,
   DebugBreakpointFile,
@@ -90,6 +96,7 @@ interface TerminalProcess {
   pty: IPty
 }
 
+/** Obtient Main Window. */
 let getMainWindow: WindowGetter = () => null
 let workspaceRoot: string | null = null
 let workspaceTrustDecision: WorkspaceTrustStatus = 'untrusted'
@@ -97,6 +104,9 @@ let workspaceTrustStore: WorkspaceTrustStore | null = null
 const dirtyCounts = new WeakMap<BrowserWindow, number>()
 const terminals = new Map<string, TerminalProcess>()
 const goleChatManager = new GoleChatManager()
+const extensionManager = new ExtensionManager()
+const openVsxService = new OpenVsxService()
+const browserPreviewManager = new BrowserPreviewManager()
 const watchedOwners = new Set<number>()
 const registeredChannels = new Set<string>()
 let nodePtyModule: Promise<typeof import('node-pty')> | null = null
@@ -106,6 +116,7 @@ let workspaceWatchRetryTimer: NodeJS.Timeout | null = null
 let workspaceRevision = 0
 let quickOpenCache: { root: string; files: QuickOpenFile[] } | null = null
 
+/** Envoie send Main Window Event. */
 function sendMainWindowEvent(channel: string, payload: unknown): void {
   const window = getMainWindow()
   if (window && !window.isDestroyed()) {
@@ -123,6 +134,7 @@ const workspaceAccess = new WorkspaceAccessGate(
   () => workspaceTrustDecision
 )
 
+/** Enregistre register Handler. */
 function registerHandler(
   channel: string,
   listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
@@ -131,6 +143,7 @@ function registerHandler(
   registeredChannels.add(channel)
 }
 
+/** Implémente l’opération « assert Trusted Sender ». */
 function assertTrustedSender(event: IpcMainInvokeEvent): BrowserWindow {
   const window = getMainWindow()
   if (!window || window.isDestroyed() || event.sender !== window.webContents) {
@@ -171,10 +184,12 @@ function assertTrustedSender(event: IpcMainInvokeEvent): BrowserWindow {
   return window
 }
 
+/** Implémente l’opération « require Workspace ». */
 function requireWorkspace(): string {
   return workspaceAccess.requireWorkspace()
 }
 
+/** Obtient Workspace Trust Store. */
 function getWorkspaceTrustStore(): WorkspaceTrustStore {
   workspaceTrustStore ??= new WorkspaceTrustStore(
     path.join(app.getPath('userData'), 'workspace-trust.json')
@@ -182,14 +197,17 @@ function getWorkspaceTrustStore(): WorkspaceTrustStore {
   return workspaceTrustStore
 }
 
+/** Implémente l’opération « require Trusted Workspace ». */
 function requireTrustedWorkspace(): string {
   return workspaceAccess.requireTrustedWorkspace()
 }
 
+/** Implémente l’opération « require Writable Workspace ». */
 function requireWritableWorkspace(): string {
   return workspaceAccess.requireWritableWorkspace()
 }
 
+/** Analyse Workspace File Path. */
 function parseWorkspaceFilePath(input: unknown, label: string): string {
   const root = requireWorkspace()
   const resolved = parseAbsolutePath(input, label)
@@ -199,6 +217,7 @@ function parseWorkspaceFilePath(input: unknown, label: string): string {
   return resolved
 }
 
+/** Analyse Existing Workspace File Path. */
 async function parseExistingWorkspaceFilePath(input: unknown, label: string): Promise<string> {
   const root = requireWorkspace()
   const resolved = await resolveWorkspaceTarget(root, input, label)
@@ -208,6 +227,7 @@ async function parseExistingWorkspaceFilePath(input: unknown, label: string): Pr
   return resolved
 }
 
+/** Analyse Optional Existing Workspace File Path. */
 async function parseOptionalExistingWorkspaceFilePath(
   input: unknown,
   label: string
@@ -218,6 +238,7 @@ async function parseOptionalExistingWorkspaceFilePath(
   return parseExistingWorkspaceFilePath(input, label)
 }
 
+/** Analyse String Array. */
 function parseStringArray(input: unknown, label: string, maximum: number): string[] {
   if (!Array.isArray(input) || input.length > maximum) {
     throw new Error(`${label} invalide.`)
@@ -231,6 +252,7 @@ function parseStringArray(input: unknown, label: string, maximum: number): strin
   })
 }
 
+/** Analyse Breakpoint Files. */
 function parseBreakpointFiles(input: unknown): DebugBreakpointFile[] {
   if (!Array.isArray(input) || input.length > 2_000) {
     throw new Error('Points d’arrêt invalides.')
@@ -238,6 +260,7 @@ function parseBreakpointFiles(input: unknown): DebugBreakpointFile[] {
   return input as DebugBreakpointFile[]
 }
 
+/** Analyse Breakpoint Inputs. */
 function parseBreakpointInputs(input: unknown): DebugBreakpointInput[] {
   if (!Array.isArray(input) || input.length > 2_000) {
     throw new Error('Points d’arrêt invalides.')
@@ -245,6 +268,7 @@ function parseBreakpointInputs(input: unknown): DebugBreakpointInput[] {
   return input as DebugBreakpointInput[]
 }
 
+/** Analyse Integer. */
 function parseInteger(input: unknown, label: string, minimum = 0): number {
   if (typeof input !== 'number' || !Number.isInteger(input) || input < minimum) {
     throw new Error(`${label} invalide.`)
@@ -252,10 +276,12 @@ function parseInteger(input: unknown, label: string, minimum = 0): number {
   return input
 }
 
+/** Résout Existing Target. */
 async function resolveExistingTarget(input: unknown, label: string): Promise<string> {
   return resolveWorkspaceTarget(requireWorkspace(), input, label)
 }
 
+/** Implémente l’opération « workspace Info ». */
 async function workspaceInfo(): Promise<WorkspaceInfo | null> {
   if (!workspaceRoot) {
     return null
@@ -267,14 +293,17 @@ async function workspaceInfo(): Promise<WorkspaceInfo | null> {
   }
 }
 
+/** Implémente l’opération « last Workspace State Path ». */
 function lastWorkspaceStatePath(): string {
   return path.join(app.getPath('userData'), 'last-workspace.json')
 }
 
+/** Implémente l’opération « invalidate Quick Open Cache ». */
 function invalidateQuickOpenCache(): void {
   quickOpenCache = null
 }
 
+/** Implémente l’opération « persist Workspace Path ». */
 async function persistWorkspacePath(root: string): Promise<void> {
   const statePath = lastWorkspaceStatePath()
 
@@ -291,6 +320,7 @@ async function persistWorkspacePath(root: string): Promise<void> {
   }
 }
 
+/** Lit Persisted Workspace Path. */
 async function readPersistedWorkspacePath(): Promise<string | null> {
   try {
     const rawState = await fs.readFile(lastWorkspaceStatePath(), 'utf8')
@@ -308,6 +338,7 @@ async function readPersistedWorkspacePath(): Promise<string | null> {
   }
 }
 
+/** Arrête Workspace Watcher. */
 function stopWorkspaceWatcher(): void {
   if (workspaceWatchRetryTimer) {
     clearTimeout(workspaceWatchRetryTimer)
@@ -329,6 +360,7 @@ function stopWorkspaceWatcher(): void {
   }
 }
 
+/** Implémente l’opération « retry Workspace Watcher ». */
 function retryWorkspaceWatcher(root: string): void {
   if (workspaceWatchRetryTimer || workspaceRoot !== root) {
     return
@@ -342,6 +374,7 @@ function retryWorkspaceWatcher(root: string): void {
   }, 2_000)
 }
 
+/** Démarre Workspace Watcher. */
 function startWorkspaceWatcher(): void {
   stopWorkspaceWatcher()
 
@@ -404,10 +437,12 @@ function startWorkspaceWatcher(): void {
   }
 }
 
+/** Implémente l’opération « activate Workspace ». */
 async function activateWorkspace(root: string): Promise<void> {
   const trustDecision = (await getWorkspaceTrustStore().getDecision(root)) ?? 'untrusted'
   if (workspaceRoot !== root) {
     goleChatManager.dispose()
+    await browserPreviewManager.stopServer()
   }
   stopWorkspaceWatcher()
   disposeAllTerminals()
@@ -421,13 +456,16 @@ async function activateWorkspace(root: string): Promise<void> {
   await persistWorkspacePath(root)
 }
 
+/** Implémente l’opération « deactivate Workspace Services ». */
 async function deactivateWorkspaceServices(): Promise<void> {
   goleChatManager.dispose()
+  await browserPreviewManager.stopServer()
   taskManager.stopAll()
   await debugManager.dispose()
   await lspManager.dispose()
 }
 
+/** Implémente l’opération « choose Workspace ». */
 async function chooseWorkspace(window: BrowserWindow): Promise<WorkspaceInfo | null> {
   const result = await dialog.showOpenDialog(window, {
     title: 'Ouvrir un dossier de travail',
@@ -454,6 +492,7 @@ async function chooseWorkspace(window: BrowserWindow): Promise<WorkspaceInfo | n
   }
 }
 
+/** Implémente l’opération « restore Last Workspace ». */
 async function restoreLastWorkspace(): Promise<WorkspaceInfo | null> {
   if (workspaceRoot) {
     return workspaceInfo()
@@ -468,6 +507,7 @@ async function restoreLastWorkspace(): Promise<WorkspaceInfo | null> {
   return workspaceInfo()
 }
 
+/** Implémente l’opération « current Workspace ». */
 async function currentWorkspace(): Promise<WorkspaceInfo | null> {
   if (!workspaceRoot) {
     return null
@@ -493,6 +533,7 @@ async function currentWorkspace(): Promise<WorkspaceInfo | null> {
   }
 }
 
+/** Lit Workspace Directory. */
 async function readWorkspaceDirectory(input: unknown): Promise<FileEntry[]> {
   const root = requireWorkspace()
   let directory = root
@@ -559,6 +600,7 @@ async function readWorkspaceDirectory(input: unknown): Promise<FileEntry[]> {
   return entries
 }
 
+/** Analyse Entry Name. */
 function parseEntryName(input: unknown): string {
   if (typeof input !== 'string') {
     throw new Error('Nom invalide.')
@@ -579,6 +621,7 @@ function parseEntryName(input: unknown): string {
   return input
 }
 
+/** Crée Workspace Entry. */
 async function createWorkspaceEntry(
   parentInput: unknown,
   nameInput: unknown,
@@ -617,6 +660,7 @@ async function createWorkspaceEntry(
   return targetPath
 }
 
+/** Implémente l’opération « rename Workspace Entry ». */
 async function renameWorkspaceEntry(input: unknown, newNameInput: unknown): Promise<string> {
   const root = requireWorkspace()
   const lexicalPath = parseAbsolutePath(input, 'Chemin de l’élément')
@@ -660,6 +704,7 @@ async function renameWorkspaceEntry(input: unknown, newNameInput: unknown): Prom
   return targetPath
 }
 
+/** Implémente l’opération « delete Workspace Entry ». */
 async function deleteWorkspaceEntry(input: unknown): Promise<void> {
   const root = requireWorkspace()
   const lexicalPath = parseAbsolutePath(input, 'Chemin de l’élément')
@@ -677,6 +722,7 @@ async function deleteWorkspaceEntry(input: unknown): Promise<void> {
   invalidateQuickOpenCache()
 }
 
+/** Liste Workspace Files. */
 async function listWorkspaceFiles(): Promise<QuickOpenFile[]> {
   const root = requireWorkspace()
   if (quickOpenCache?.root === root) {
@@ -748,6 +794,7 @@ async function listWorkspaceFiles(): Promise<QuickOpenFile[]> {
   return files
 }
 
+/** Lit Workspace File. */
 async function readWorkspaceFile(input: unknown): Promise<FileContents> {
   const realPath = await resolveExistingTarget(input, 'Chemin du fichier')
   const stats = await fs.stat(realPath)
@@ -783,6 +830,7 @@ async function readWorkspaceFile(input: unknown): Promise<FileContents> {
   }
 }
 
+/** Écrit Workspace File. */
 async function writeWorkspaceFile(input: unknown, content: unknown): Promise<WriteFileResult> {
   if (typeof content !== 'string') {
     throw new Error('Le contenu du fichier est invalide.')
@@ -809,6 +857,7 @@ async function writeWorkspaceFile(input: unknown, content: unknown): Promise<Wri
   }
 }
 
+/** Normalise Search Options. */
 function normalizeSearchOptions(input: unknown): Required<SearchOptions> {
   if (input === undefined || input === null) {
     return { caseSensitive: false }
@@ -828,6 +877,7 @@ function normalizeSearchOptions(input: unknown): Required<SearchOptions> {
   }
 }
 
+/** Implémente l’opération « search Workspace ». */
 async function searchWorkspace(
   queryInput: unknown,
   optionsInput: unknown
@@ -966,6 +1016,7 @@ async function searchWorkspace(
   return { matches, truncated }
 }
 
+/** Lit Git Status. */
 async function readGitStatus(): Promise<GitStatus> {
   const root = requireWorkspace()
   const repository = await readGitRepositoryState(root)
@@ -978,6 +1029,7 @@ async function readGitStatus(): Promise<GitStatus> {
   }
 }
 
+/** Implémente l’opération « reveal Path ». */
 async function revealPath(input: unknown): Promise<void> {
   const realPath = await resolveExistingTarget(input, 'Chemin à révéler')
   const stats = await fs.stat(realPath)
@@ -993,6 +1045,7 @@ async function revealPath(input: unknown): Promise<void> {
   shell.showItemInFolder(realPath)
 }
 
+/** Envoie send To Owner. */
 function sendToOwner(owner: WebContents, channel: string, payload: unknown): void {
   if (owner.isDestroyed()) {
     return
@@ -1005,11 +1058,13 @@ function sendToOwner(owner: WebContents, channel: string, payload: unknown): voi
   }
 }
 
+/** Implémente l’opération « load Node Pty ». */
 function loadNodePty(): Promise<typeof import('node-pty')> {
   nodePtyModule ??= import('node-pty')
   return nodePtyModule
 }
 
+/** Obtient Shell Path. */
 function getShellPath(): string {
   if (process.platform === 'win32') {
     return process.env.COMSPEC || 'powershell.exe'
@@ -1022,6 +1077,7 @@ function getShellPath(): string {
   return process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash'
 }
 
+/** Crée Terminal Environment. */
 function createTerminalEnvironment(): Record<string, string> {
   const environment: Record<string, string> = {}
 
@@ -1041,6 +1097,7 @@ function createTerminalEnvironment(): Record<string, string> {
   return environment
 }
 
+/** Implémente l’opération « quote Posix Argument ». */
 function quotePosixArgument(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`
 }
@@ -1063,14 +1120,38 @@ const GOLE_BROWSERS: readonly GoleBrowser[] = [
 const GOLE_AI_PROVIDERS: readonly GoleAIProvider[] = [
   'deepseek',
   'gemini',
-  'openai-compatible'
+  'openai-compatible',
+  'openrouter'
 ]
 const DEFAULT_GOLE_OPENAI_COMPATIBLE = {
   baseUrl: 'http://localhost:11434/v1',
   apiKey: '',
   model: 'llama3.2'
 }
+const DEFAULT_GOLE_OPENROUTER = {
+  baseUrl: 'https://openrouter.ai/api/v1',
+  apiKey: '',
+  model: 'qwen/qwen4-35b-a3b'
+}
 
+function isValidGoleApiPreferences(value: unknown): boolean {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  const api = value as Record<string, unknown>
+  return (
+    typeof api.baseUrl === 'string' &&
+    api.baseUrl.length <= 2_048 &&
+    /^https?:\/\//i.test(api.baseUrl) &&
+    typeof api.apiKey === 'string' &&
+    api.apiKey.length <= 4_096 &&
+    typeof api.model === 'string' &&
+    api.model.length > 0 &&
+    api.model.length <= 256
+  )
+}
+
+/** Détermine si Gole Preferences. */
 function isGolePreferences(value: unknown): value is GolePreferences {
   if (!value || typeof value !== 'object') {
     return false
@@ -1082,31 +1163,23 @@ function isGolePreferences(value: unknown): value is GolePreferences {
   ) {
     return false
   }
-  if (preferences.openaiCompatible !== undefined) {
-    if (!preferences.openaiCompatible || typeof preferences.openaiCompatible !== 'object') {
-      return false
-    }
-    const openai = preferences.openaiCompatible as Record<string, unknown>
-    if (
-      typeof openai.baseUrl !== 'string' ||
-      openai.baseUrl.length > 2_048 ||
-      !/^https?:\/\//i.test(openai.baseUrl) ||
-      typeof openai.apiKey !== 'string' ||
-      openai.apiKey.length > 4_096 ||
-      typeof openai.model !== 'string' ||
-      openai.model.length === 0 ||
-      openai.model.length > 256
-    ) {
-      return false
-    }
+  if (
+    (preferences.openaiCompatible !== undefined &&
+      !isValidGoleApiPreferences(preferences.openaiCompatible)) ||
+    (preferences.openrouter !== undefined &&
+      !isValidGoleApiPreferences(preferences.openrouter))
+  ) {
+    return false
   }
   return true
 }
 
+/** Implémente l’opération « gole Preferences Path ». */
 function golePreferencesPath(): string {
   return path.join(app.getPath('userData'), 'gole', 'preferences.json')
 }
 
+/** Obtient Gole Preferences. */
 async function getGolePreferences(): Promise<GolePreferences> {
   let contents: string
   try {
@@ -1116,7 +1189,8 @@ async function getGolePreferences(): Promise<GolePreferences> {
       return {
         browser: 'cami-browser',
         ai: 'deepseek',
-        openaiCompatible: { ...DEFAULT_GOLE_OPENAI_COMPATIBLE }
+        openaiCompatible: { ...DEFAULT_GOLE_OPENAI_COMPATIBLE },
+        openrouter: { ...DEFAULT_GOLE_OPENROUTER }
       }
     }
     throw error
@@ -1134,9 +1208,13 @@ async function getGolePreferences(): Promise<GolePreferences> {
   if (!preferences.openaiCompatible) {
     preferences.openaiCompatible = { ...DEFAULT_GOLE_OPENAI_COMPATIBLE }
   }
+  if (!preferences.openrouter) {
+    preferences.openrouter = { ...DEFAULT_GOLE_OPENROUTER }
+  }
   return preferences
 }
 
+/** Implémente l’opération « save Gole Preferences ». */
 async function saveGolePreferences(value: unknown): Promise<GolePreferences> {
   if (!isGolePreferences(value)) {
     throw new Error('Sélection de navigateur ou de fournisseur IA Gole invalide.')
@@ -1158,6 +1236,7 @@ async function saveGolePreferences(value: unknown): Promise<GolePreferences> {
   return preferences
 }
 
+/** Obtient Gole Setup. */
 async function getGoleSetup(browser: GoleBrowser): Promise<GoleSetup> {
   if (browser === 'cami-browser' && process.platform !== 'linux') {
     throw new Error('L’intégration WebKit de Gole est actuellement disponible sous Linux.')
@@ -1238,6 +1317,7 @@ async function getGoleSetup(browser: GoleBrowser): Promise<GoleSetup> {
   return { workspace, entry, binary, goleHome }
 }
 
+/** Obtient Gole Command. */
 async function getGoleCommand(): Promise<string> {
   const preferences = await getGolePreferences()
   const { workspace, entry, binary, goleHome } = await getGoleSetup(preferences.browser)
@@ -1259,6 +1339,7 @@ async function getGoleCommand(): Promise<string> {
   ].join(' ')
 }
 
+/** Obtient Companion Layout. */
 function getCompanionLayout(window: BrowserWindow): {
   appBounds: { x: number; y: number; width: number; height: number }
   companionBounds: { x: number; y: number; width: number; height: number }
@@ -1319,6 +1400,7 @@ function getCompanionLayout(window: BrowserWindow): {
   }
 }
 
+/** Valide Dimension. */
 function validateDimension(value: unknown, minimum: number, maximum: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback
@@ -1327,6 +1409,7 @@ function validateDimension(value: unknown, minimum: number, maximum: number, fal
   return Math.min(maximum, Math.max(minimum, Math.floor(value)))
 }
 
+/** Valide Terminal Options. */
 function validateTerminalOptions(input: unknown): TerminalCreateOptions {
   if (!input || typeof input !== 'object') {
     throw new Error('Paramètres du terminal invalides.')
@@ -1344,6 +1427,7 @@ function validateTerminalOptions(input: unknown): TerminalCreateOptions {
   }
 }
 
+/** Implémente l’opération « watch Terminal Owner ». */
 function watchTerminalOwner(owner: WebContents): void {
   if (watchedOwners.has(owner.id)) {
     return
@@ -1356,6 +1440,7 @@ function watchTerminalOwner(owner: WebContents): void {
   })
 }
 
+/** Libère les ressources de dispose Terminals For Owner. */
 function disposeTerminalsForOwner(ownerId: number): void {
   for (const [id, session] of terminals) {
     if (session.owner.id === ownerId) {
@@ -1369,6 +1454,7 @@ function disposeTerminalsForOwner(ownerId: number): void {
   }
 }
 
+/** Libère les ressources de dispose All Terminals. */
 function disposeAllTerminals(): void {
   for (const [id, session] of terminals) {
     terminals.delete(id)
@@ -1380,6 +1466,7 @@ function disposeAllTerminals(): void {
   }
 }
 
+/** Crée Terminal. */
 async function createTerminal(
   event: IpcMainInvokeEvent,
   input: unknown
@@ -1459,6 +1546,7 @@ async function createTerminal(
   }
 }
 
+/** Recherche Owned Terminal. */
 function findOwnedTerminal(event: IpcMainInvokeEvent, input: unknown): TerminalProcess | null {
   if (typeof input !== 'string' || !TERMINAL_ID_PATTERN.test(input)) {
     throw new Error('Identifiant du terminal invalide.')
@@ -1472,6 +1560,7 @@ function findOwnedTerminal(event: IpcMainInvokeEvent, input: unknown): TerminalP
   return session
 }
 
+/** Ferme Dialog Action. */
 function closeDialogAction(response: number): CloseDialogAction {
   if (response === 1) {
     return 'save'
@@ -1484,6 +1573,7 @@ function closeDialogAction(response: number): CloseDialogAction {
   return 'cancel'
 }
 
+/** Implémente l’opération « confirm File Close ». */
 async function confirmFileClose(
   window: BrowserWindow,
   fileName: unknown
@@ -1506,6 +1596,7 @@ async function confirmFileClose(
   return closeDialogAction(result.response)
 }
 
+/** Implémente l’opération « confirm Workspace Change ». */
 async function confirmWorkspaceChange(
   window: BrowserWindow,
   dirtyCountInput: unknown
@@ -1535,6 +1626,7 @@ async function confirmWorkspaceChange(
   return closeDialogAction(result.response)
 }
 
+/** Implémente l’opération « confirm Delete ». */
 async function confirmDelete(
   window: BrowserWindow,
   nameInput: unknown,
@@ -1566,6 +1658,7 @@ async function confirmDelete(
  * remains the source of truth for editor state, while the confirmation dialog is
  * intentionally native and cannot be overridden by page JavaScript.
  */
+/** Implémente l’opération « guard Window Close ». */
 export function guardWindowClose(window: BrowserWindow): void {
   const ownerId = window.webContents.id
   let closeConfirmed = false
@@ -1630,8 +1723,101 @@ export function guardWindowClose(window: BrowserWindow): void {
   })
 }
 
+/** Enregistre register Ipc Handlers. */
 export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
   getMainWindow = windowGetter
+
+  registerHandler('extensions:marketplace', (event) => {
+    assertTrustedSender(event)
+    return extensionManager.getMarketplace()
+  })
+
+  registerHandler('extensions:list-installed', (event) => {
+    assertTrustedSender(event)
+    return extensionManager.listInstalled()
+  })
+
+  registerHandler('extensions:install', async (event, id) => {
+    assertTrustedSender(event)
+    return extensionManager.installFromMarketplace(id)
+  })
+
+  registerHandler('extensions:install-local', (event) => {
+    const window = assertTrustedSender(event)
+    return extensionManager.installLocal(window)
+  })
+
+  registerHandler('extensions:set-enabled', (event, id, enabled) => {
+    assertTrustedSender(event)
+    return extensionManager.setEnabled(id, enabled)
+  })
+
+  registerHandler('extensions:uninstall', (event, id) => {
+    assertTrustedSender(event)
+    return extensionManager.uninstall(id)
+  })
+
+  registerHandler('open-vsx:search', (event, query) => {
+    assertTrustedSender(event)
+    if (typeof query !== 'string') throw new Error('Recherche Open VSX invalide.')
+    return openVsxService.search(query)
+  })
+
+  registerHandler('open-vsx:install', async (event, id) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string') throw new Error('Identifiant Open VSX invalide.')
+    return openVsxService.install(id)
+  })
+
+  registerHandler('open-vsx:uninstall', async (event, id) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string') throw new Error('Identifiant Open VSX invalide.')
+    await openVsxService.uninstall(id)
+  })
+
+  registerHandler('open-vsx:list-installed', (event) => {
+    assertTrustedSender(event)
+    return openVsxService.listInstalled()
+  })
+
+  registerHandler('open-vsx:set-enabled', async (event, id, enabled) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || typeof enabled !== 'boolean') {
+      throw new Error('Paramètres d’activation Open VSX invalides.')
+    }
+    await openVsxService.setEnabled(id, enabled)
+  })
+
+  registerHandler('open-vsx:read-grammar', (event, id, grammarPath) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || typeof grammarPath !== 'string') {
+      throw new Error('Paramètres de grammaire invalides.')
+    }
+    return openVsxService.readGrammar(id, grammarPath)
+  })
+
+  registerHandler('menu:execute', (event, input) => {
+    const window = assertTrustedSender(event)
+    if (!isMenuCommand(input)) {
+      throw new Error('Commande de menu invalide.')
+    }
+
+    if (input === 'show-about') {
+      if (process.platform === 'darwin') {
+        app.showAboutPanel()
+        return
+      }
+
+      return dialog.showMessageBox(window, {
+        type: 'info',
+        title: 'À propos de Cami',
+        message: 'Cami',
+        detail: `Version ${app.getVersion()}\nElectron ${process.versions.electron}`
+      })
+    }
+
+    window.webContents.send('menu:command', input)
+  })
 
   registerHandler('window:minimize', (event) => {
     const window = assertTrustedSender(event)
@@ -2251,6 +2437,83 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     goleChatManager.stop(window.webContents)
   })
 
+  registerHandler('gole-chat:new-session', (event) => {
+    const window = assertTrustedSender(event)
+    requireTrustedWorkspace()
+    goleChatManager.newSession(window.webContents)
+  })
+
+  registerHandler('gole-chat:approve-tool', (event, approvalId, approved) => {
+    const window = assertTrustedSender(event)
+    if (
+      typeof approvalId !== 'string' ||
+      approvalId.length === 0 ||
+      approvalId.length > 128 ||
+      typeof approved !== 'boolean'
+    ) {
+      throw new Error('Réponse d’approbation Gole invalide.')
+    }
+    if (!goleChatManager.resolveToolApproval(window.webContents, approvalId, approved)) {
+      throw new Error('Cette demande d’approbation Gole n’est plus en attente.')
+    }
+  })
+
+  registerHandler('browser-preview:open', async (event, engine, url) => {
+    const window = assertTrustedSender(event)
+    if (engine !== 'chromium' && engine !== 'webkit') {
+      throw new Error('Moteur de navigateur non pris en charge.')
+    }
+    const binary = process.env.GOLE_WEBKIT_BINARY
+      ? path.resolve(process.env.GOLE_WEBKIT_BINARY)
+      : app.isPackaged
+        ? path.join(process.resourcesPath, 'native/cami-webkit-browser')
+        : path.resolve(app.getAppPath(), 'native/webkit-browser/build/cami-webkit-browser')
+    await browserPreviewManager.open(window, engine, url, binary)
+  })
+
+  registerHandler('browser-preview:navigate', (event, url) => {
+    assertTrustedSender(event)
+    return browserPreviewManager.navigate(url)
+  })
+
+  registerHandler('browser-preview:back', (event) => {
+    assertTrustedSender(event)
+    return browserPreviewManager.goBack()
+  })
+
+  registerHandler('browser-preview:forward', (event) => {
+    assertTrustedSender(event)
+    return browserPreviewManager.goForward()
+  })
+
+  registerHandler('browser-preview:reload', (event) => {
+    assertTrustedSender(event)
+    return browserPreviewManager.reload()
+  })
+
+  registerHandler('browser-preview:close', (event) => {
+    assertTrustedSender(event)
+    return browserPreviewManager.closeBrowser()
+  })
+
+  registerHandler('browser-preview:server-start', async (event, mode) => {
+    const window = assertTrustedSender(event)
+    requireTrustedWorkspace()
+    if (mode !== 'static' && mode !== 'php') {
+      throw new Error('Type de serveur Web non pris en charge.')
+    }
+    return browserPreviewManager.startServer(
+      window.webContents,
+      requireWorkspace(),
+      mode
+    )
+  })
+
+  registerHandler('browser-preview:server-stop', (event) => {
+    assertTrustedSender(event)
+    return browserPreviewManager.stopServer()
+  })
+
   registerHandler('terminal:write', (event, id, data) => {
     assertTrustedSender(event)
     requireTrustedWorkspace()
@@ -2300,6 +2563,7 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     invalidateQuickOpenCache()
     disposeAllTerminals()
     goleChatManager.dispose()
+    browserPreviewManager.dispose()
     workspaceRoot = null
   }
 }

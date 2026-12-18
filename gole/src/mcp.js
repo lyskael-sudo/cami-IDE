@@ -16,6 +16,7 @@ const servers = [];
 // ─────────────────────────────────────────────
 
 class McpServer {
+  // Initialise une nouvelle instance et ses dépendances.
   constructor(name, { command, args = [], env = {}, cwd }) {
     this.name    = name;
     this.pending = new Map();
@@ -35,10 +36,12 @@ class McpServer {
     this.proc.on('exit', code => this._failAll(`exited (code ${code})`));
   }
 
+  // Écrit une trame sur le flux JSON-RPC.
   _write(msg) {
     this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
   }
 
+  // Traite une ligne reçue du serveur MCP.
   _onLine(line) {
     let msg;
     try { msg = JSON.parse(line); } catch { return; } // non-JSON noise on stdout
@@ -58,6 +61,7 @@ class McpServer {
     else p.resolve(msg.result || {});
   }
 
+  // Échoue toutes les requêtes MCP en attente.
   _failAll(reason) {
     const tail = this.stderr.trim().split('\n').slice(-5).join('\n');
     this.dead  = new Error(`MCP server "${this.name}" ${reason}${tail ? '\n' + tail : ''}`);
@@ -65,6 +69,7 @@ class McpServer {
     this.pending.clear();
   }
 
+  // Effectue une requête vers le processus ou le service associé.
   request(method, params = {}, timeout = config.MCP_CALL_TIMEOUT) {
     if (this.dead) return Promise.reject(this.dead);
     const id = this.nextId++;
@@ -74,6 +79,7 @@ class McpServer {
         reject(new Error(`MCP ${this.name}: ${method} timed out after ${timeout} ms`));
       }, timeout);
       this.pending.set(id, {
+        // Résout une référence vers sa valeur effective.
         resolve: v => { clearTimeout(timer); resolve(v); },
         reject : e => { clearTimeout(timer); reject(e); },
       });
@@ -82,6 +88,7 @@ class McpServer {
   }
 
   /** Handshake, then return the server's tool list */
+  // Démarre l’interface utilisateur.
   async start() {
     await this.request('initialize', {
       protocolVersion: '2024-11-05',
@@ -100,6 +107,7 @@ class McpServer {
     return tools;
   }
 
+  // Appelle un outil distant et attend sa réponse.
   async call(name, args) {
     const res  = await this.request('tools/call', { name, arguments: args });
     const text = (res.content || []).map(c =>
@@ -111,6 +119,7 @@ class McpServer {
     return truncate(text || JSON.stringify(res.structuredContent ?? '(no output)'));
   }
 
+  // Ferme proprement la ressource ouverte.
   close() {
     if (!this.dead) this.dead = new Error(`MCP server "${this.name}" closed`);
     this.proc.stdin.end();
@@ -122,6 +131,7 @@ class McpServer {
 //  JSON Schema → our tool parameter docs
 // ─────────────────────────────────────────────
 
+// Convertit une définition d’outil en paramètres compatibles.
 function toParameters(schema = {}) {
   const required = new Set(schema.required || []);
   return Object.fromEntries(Object.entries(schema.properties || {}).map(([key, p]) => [key, {
@@ -135,6 +145,7 @@ function toParameters(schema = {}) {
   }]));
 }
 
+// Retourne une représentation sûre à transmettre.
 const safe = s => String(s).replace(/\W/g, '_');
 
 // ─────────────────────────────────────────────
@@ -145,6 +156,7 @@ const safe = s => String(s).replace(/\W/g, '_');
  * Start every configured server (in parallel) and register its tools as mcp__<server>__<tool>.
  * Optional "tools": ["a", "b"] in a server entry keeps only those tools (shorter prompt). Failures only warn.
  */
+// Connecte les serveurs MCP configurés.
 async function connectMcpServers(list = config.mcpServers) {
   const started = await Promise.all(Object.entries(list || {}).map(async ([name, def]) => {
     if (!def || !def.command) {
@@ -170,6 +182,7 @@ async function connectMcpServers(list = config.mcpServers) {
       registerTool(`mcp__${safe(name)}__${safe(t.name)}`, {
         description: String(t.description || t.name).replace(/\s+/g, ' ').trim().slice(0, 500),
         parameters : toParameters(t.inputSchema),
+        // Exécute l’opération demandée.
         execute    : args => server.call(t.name, args),
       });
     }
@@ -177,6 +190,7 @@ async function connectMcpServers(list = config.mcpServers) {
   }
 }
 
+// Ferme tous les clients MCP ouverts.
 function closeMcp() {
   servers.splice(0).forEach(s => s.close());
 }
