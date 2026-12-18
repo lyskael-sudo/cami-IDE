@@ -67,6 +67,7 @@ import { WorkspaceTrustStore } from './workspaceTrust'
 const MAX_TEXT_FILE_BYTES = 16 * 1024 * 1024
 const MAX_SEARCH_FILE_BYTES = 1_500_000
 const MAX_SEARCH_RESULTS = 200
+export { requireWorkspace, requireTrustedWorkspace, requireWritableWorkspace, parseWorkspaceFilePath, resolveExistingTarget, workspaceInfo, lastWorkspaceStatePath, readPersistedWorkspacePath, activateWorkspace, deactivateWorkspaceServices, chooseWorkspace, restoreLastWorkspace, currentWorkspace, readWorkspaceDirectory, parseEntryName, createWorkspaceEntry, renameWorkspaceEntry, deleteWorkspaceEntry, listWorkspaceFiles, readWorkspaceFile, writeWorkspaceFile, normalizeSearchOptions, searchWorkspace, golePreferencesPath, getGolePreferences, saveGolePreferences, getGoleSetup, getGoleCommand }
 const MAX_SEARCH_FILES = 8_000
 const MAX_QUICK_OPEN_FILES = 20_000
 const MAX_TERMINAL_SESSIONS = 4

@@ -1,0 +1,14 @@
+export { requireWorkspace } from './ipcHandlers';
+export { requireTrustedWorkspace } from './ipcHandlers';
+export { requireWritableWorkspace } from './ipcHandlers';
+export { parseWorkspaceFilePath } from './ipcHandlers';
+export { resolveExistingTarget } from './ipcHandlers';
+export { workspaceInfo } from './ipcHandlers';
+export { lastWorkspaceStatePath } from './ipcHandlers';
+export { readPersistedWorkspacePath } from './ipcHandlers';
+export { activateWorkspace } from './ipcHandlers';
+export { deactivateWorkspaceServices } from './ipcHandlers';
+export { chooseWorkspace } from './ipcHandlers';
+export { restoreLastWorkspace } from './ipcHandlers';
+export { currentWorkspace } from './ipcHandlers';
+export { readWorkspaceDirectory } from './ipcHandlers';
