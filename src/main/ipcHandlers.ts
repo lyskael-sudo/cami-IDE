@@ -65,6 +65,7 @@ import { initializeCompiledWorkspaceTemplates } from './workspaceTemplates'
 import { WorkspaceTrustStore } from './workspaceTrust'
 
 const MAX_TEXT_FILE_BYTES = 16 * 1024 * 1024
+const MAX_IMAGE_FILE_BYTES = 16 * 1024 * 1024
 const MAX_SEARCH_FILE_BYTES = 1_500_000
 const MAX_SEARCH_RESULTS = 200
 export { requireWorkspace, requireTrustedWorkspace, requireWritableWorkspace, parseWorkspaceFilePath, resolveExistingTarget, workspaceInfo, lastWorkspaceStatePath, readPersistedWorkspacePath, activateWorkspace, deactivateWorkspaceServices, chooseWorkspace, restoreLastWorkspace, currentWorkspace, readWorkspaceDirectory, parseEntryName, createWorkspaceEntry, renameWorkspaceEntry, deleteWorkspaceEntry, listWorkspaceFiles, readWorkspaceFile, writeWorkspaceFile, normalizeSearchOptions, searchWorkspace, golePreferencesPath, getGolePreferences, saveGolePreferences, getGoleSetup, getGoleCommand }
@@ -826,6 +827,73 @@ async function readWorkspaceFile(input: unknown): Promise<FileContents> {
     content,
     encoding: hasBom ? 'UTF-8 with BOM' : 'UTF-8',
     eol: content.includes('\r\n') ? 'CRLF' : 'LF',
+    size: buffer.length,
+    mtimeMs: stats.mtimeMs
+  }
+}
+
+/** Lit une image du workspace en validant son format avant de l’envoyer au renderer. */
+async function readWorkspaceImage(input: unknown): Promise<{
+  path: string
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml'
+  content: string
+  encoding: 'base64' | 'utf8'
+  size: number
+  mtimeMs: number
+}> {
+  const realPath = await resolveExistingTarget(input, 'Chemin de l’image')
+  const extension = path.extname(realPath).toLowerCase()
+  const mimeTypes = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml'
+  } as const
+  const mimeType = mimeTypes[extension as keyof typeof mimeTypes]
+  if (!mimeType) throw new Error('Format d’image non pris en charge.')
+
+  const stats = await fs.stat(realPath)
+  if (!stats.isFile() || stats.size > MAX_IMAGE_FILE_BYTES) {
+    throw new Error('L’image est invalide ou dépasse 16 Mo.')
+  }
+  const buffer = await fs.readFile(realPath)
+  if (buffer.length > MAX_IMAGE_FILE_BYTES) {
+    throw new Error('L’image dépasse 16 Mo.')
+  }
+
+  if (mimeType === 'image/svg+xml') {
+    let content: string
+    try {
+      content = new TextDecoder('utf-8', { fatal: true }).decode(buffer).replace(/^\uFEFF/, '')
+    } catch (error) {
+      throw new Error('Le document SVG n’est pas un texte UTF-8 valide.', { cause: error })
+    }
+    if (content.includes('\0')) throw new Error('Le document SVG est invalide.')
+    return {
+      path: realPath,
+      mimeType,
+      content,
+      encoding: 'utf8',
+      size: buffer.length,
+      mtimeMs: stats.mtimeMs
+    }
+  }
+
+  const validSignature =
+    mimeType === 'image/png'
+      ? buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      : mimeType === 'image/jpeg'
+        ? buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+        : buffer.toString('ascii', 0, 4) === 'RIFF' &&
+          buffer.toString('ascii', 8, 12) === 'WEBP'
+  if (!validSignature) throw new Error('Le contenu ne correspond pas au format d’image annoncé.')
+
+  return {
+    path: realPath,
+    mimeType,
+    content: buffer.toString('base64'),
+    encoding: 'base64',
     size: buffer.length,
     mtimeMs: stats.mtimeMs
   }
@@ -1921,6 +1989,11 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
   registerHandler('workspace:read-file', async (event, input) => {
     assertTrustedSender(event)
     return readWorkspaceFile(input)
+  })
+
+  registerHandler('workspace:read-image', async (event, input) => {
+    assertTrustedSender(event)
+    return readWorkspaceImage(input)
   })
 
   registerHandler('workspace:write-file', async (event, input, content) => {

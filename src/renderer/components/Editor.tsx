@@ -14,11 +14,17 @@ import {
 import { useDebugStore } from '../store/debugStore'
 import { EditorBreadcrumbs } from './EditorBreadcrumbs'
 import { EditorWelcome } from './EditorWelcome'
+import { isRasterImagePath, isSvgPath } from '../store/editorStore'
 import { TabBar } from './TabBar'
 
 const MarkdownPreview = lazy(() =>
   import('./MarkdownPreview').then(({ MarkdownPreview: LazyMarkdownPreview }) => ({
     default: LazyMarkdownPreview
+  }))
+)
+const ImagePreview = lazy(() =>
+  import('./ImagePreview').then(({ ImagePreview: LazyImagePreview }) => ({
+    default: LazyImagePreview
   }))
 )
 
@@ -332,6 +338,53 @@ monaco.editor.defineTheme('cami-dracula', {
   }
 })
 
+monaco.editor.defineTheme('cami-neon', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [
+    { token: 'comment', foreground: '6F9EAE', fontStyle: 'italic' },
+    { token: 'keyword', foreground: '42E8FF' },
+    { token: 'keyword.control', foreground: 'FF5364' },
+    { token: 'string', foreground: '9FE7BE' },
+    { token: 'number', foreground: 'FFD166' },
+    { token: 'type', foreground: '7DF2FF' },
+    { token: 'function', foreground: 'FF7B88' },
+    { token: 'variable', foreground: 'D9F7FF' },
+    { token: 'invalid', foreground: 'FF5364' }
+  ],
+  colors: {
+    'editor.background': '#09101dcc',
+    'editor.foreground': '#d9f7ff',
+    'editorLineNumber.foreground': '#4a7483',
+    'editorLineNumber.activeForeground': '#a1d5e4',
+    'editorGutter.background': '#09101dcc',
+    'editor.lineHighlightBackground': '#15304399',
+    'editor.lineHighlightBorder': '#00000000',
+    'editor.selectionBackground': '#185c6c99',
+    'editor.inactiveSelectionBackground': '#185c6c66',
+    'editorCursor.foreground': '#42e8ff',
+    'editorIndentGuide.background1': '#1a3744',
+    'editorIndentGuide.activeBackground1': '#2d6d7f',
+    'editorBracketMatch.background': '#185c6c88',
+    'editorBracketMatch.border': '#42e8ff',
+    'editorWidget.background': '#101c2fee',
+    'editorWidget.border': '#185c6c',
+    'editorSuggestWidget.background': '#101c2fee',
+    'editorSuggestWidget.border': '#185c6c',
+    'editorSuggestWidget.selectedBackground': '#153043',
+    'editorHoverWidget.background': '#101c2fee',
+    'editorHoverWidget.border': '#185c6c',
+    'input.background': '#08101de8',
+    'input.border': '#185c6c',
+    'focusBorder': '#42e8ff',
+    'scrollbarSlider.background': '#42e8ff33',
+    'scrollbarSlider.hoverBackground': '#42e8ff66',
+    'scrollbarSlider.activeBackground': '#42e8ff99',
+    'minimap.background': '#09101dcc',
+    'minimapSlider.background': '#42e8ff33'
+  }
+})
+
 // Implémente la logique de editor options.
 function editorOptions(
   settings: EditorSettings,
@@ -560,6 +613,10 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
   const [previewPaths, setPreviewPaths] = useState<Set<string>>(() => new Set())
   const markdownPreviewOpen =
     activeFile?.language === 'markdown' && previewPaths.has(activeFile.path)
+  const imagePreviewOpen =
+    activeFile !== null &&
+    (isRasterImagePath(activeFile.path) ||
+      (isSvgPath(activeFile.path) && previewPaths.has(activeFile.path)))
 
   useEffect(() => {
     const container = containerRef.current
@@ -878,17 +935,21 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
 
   return (
     <div
-      className={`editor-shell${activeFile ? ' has-breadcrumbs' : ''}${activeFile?.language === 'markdown' ? ' has-markdown-file' : ''}${markdownPreviewOpen ? ' has-markdown-preview' : ''}`}
+      className={`editor-shell${activeFile ? ' has-breadcrumbs' : ''}${activeFile?.language === 'markdown' ? ' has-markdown-file' : ''}${markdownPreviewOpen ? ' has-markdown-preview' : ''}${imagePreviewOpen ? ' has-image-preview' : ''}`}
     >
       {activeFile ? (
         <>
           <EditorBreadcrumbs filePath={activeFile.path} />
-          {activeFile.language === 'markdown' ? (
+          {activeFile.language === 'markdown' || isSvgPath(activeFile.path) ? (
             <button
               type="button"
               className="markdown-preview-toggle"
               aria-pressed={markdownPreviewOpen}
-              title={markdownPreviewOpen ? 'Fermer l’aperçu Markdown' : 'Afficher l’aperçu Markdown'}
+              title={
+                markdownPreviewOpen || imagePreviewOpen
+                  ? 'Fermer l’aperçu'
+                  : 'Afficher l’aperçu'
+              }
               onClick={() => {
                 setPreviewPaths((current) => {
                   const next = new Set(current)
@@ -901,12 +962,12 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
                 })
               }}
             >
-              {markdownPreviewOpen ? (
+              {markdownPreviewOpen || imagePreviewOpen ? (
                 <Code2 size={13} strokeWidth={1.9} />
               ) : (
                 <Eye size={13} strokeWidth={1.9} />
               )}
-              {markdownPreviewOpen ? 'Éditeur' : 'Aperçu'}
+              {markdownPreviewOpen || imagePreviewOpen ? 'Éditeur' : 'Aperçu'}
             </button>
           ) : null}
         </>
@@ -915,6 +976,11 @@ function EditorPaneView({ pane }: { pane: EditorPaneId }): React.JSX.Element {
       {markdownPreviewOpen && activeFile ? (
         <Suspense fallback={<div className="markdown-preview" aria-busy="true" />}>
           <MarkdownPreview content={activeFile.content} fileName={activeFile.name} />
+        </Suspense>
+      ) : null}
+      {imagePreviewOpen && activeFile ? (
+        <Suspense fallback={<div className="image-preview" aria-busy="true" />}>
+          <ImagePreview filePath={activeFile.path} />
         </Suspense>
       ) : null}
       {!activeFile ? (

@@ -278,6 +278,7 @@ const LANGUAGES_BY_EXTENSION: Record<string, string> = {
   rs: 'rust',
   sass: 'scss',
   scala: 'scala',
+  svg: 'xml',
   scss: 'scss',
   sh: 'shell',
   sol: 'sol',
@@ -385,6 +386,42 @@ function toOpenFile(filePath: string, file: FileContents): OpenFile {
     isDirty: false,
     lastSavedAt: file.mtimeMs
   }
+}
+
+const RASTER_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp'])
+
+export function isRasterImagePath(filePath: string): boolean {
+  return RASTER_IMAGE_EXTENSIONS.has(extensionOf(filePath))
+}
+
+export function isSvgPath(filePath: string): boolean {
+  return extensionOf(filePath) === 'svg'
+}
+
+function toRasterImageFile(
+  filePath: string,
+  image: Awaited<ReturnType<typeof window.electronAPI.workspace.readImage>>
+): OpenFile {
+  return {
+    path: image.path || filePath,
+    name: fileNameOf(filePath),
+    content: '',
+    savedContent: '',
+    language: 'plaintext',
+    encoding: 'UTF-8',
+    eol: 'LF',
+    isDirty: false,
+    lastSavedAt: image.mtimeMs
+  }
+}
+
+async function loadOpenFile(filePath: string): Promise<OpenFile> {
+  if (isRasterImagePath(filePath)) {
+    const image = await window.electronAPI.workspace.readImage(filePath)
+    return toRasterImageFile(filePath, image)
+  }
+  const file = await window.electronAPI.workspace.readFile(filePath)
+  return toOpenFile(file.path, file)
 }
 
 // Retourne ou charge les données nécessaires à persisted session.
@@ -723,8 +760,7 @@ export const useEditorStore = create<EditorState>()(
               const restoredFiles = await Promise.all(
                 persisted.openPaths.map(async (filePath): Promise<OpenFile | null> => {
                   try {
-                    const file = await window.electronAPI.workspace.readFile(filePath)
-                    return toOpenFile(filePath, file)
+                    return await loadOpenFile(filePath)
                   } catch {
                     return null
                   }
@@ -1205,7 +1241,7 @@ export const useEditorStore = create<EditorState>()(
           const requestedWorkspacePath = get().workspace?.path ?? null
 
           try {
-            const file = await window.electronAPI.workspace.readFile(filePath)
+            const openFile = await loadOpenFile(filePath)
             if (get().workspace?.path !== requestedWorkspacePath) {
               return
             }
@@ -1225,8 +1261,6 @@ export const useEditorStore = create<EditorState>()(
               )
               return
             }
-
-            const openFile = toOpenFile(filePath, file)
 
             set((state) => ({
               openFiles: [...state.openFiles, openFile],

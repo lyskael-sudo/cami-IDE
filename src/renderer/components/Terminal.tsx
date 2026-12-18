@@ -3,6 +3,7 @@ import { Terminal as XTermTerminal } from '@xterm/xterm'
 import { Bot, ClipboardPaste, Copy, Eraser, Plus, RotateCw, Terminal as TerminalIcon, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { getErrorMessage, useEditorStore } from '../store/editorStore'
+import { builtInThemeId, UI_THEME_PALETTES } from './editorThemes'
 
 interface TerminalContextMenuState {
   x: number
@@ -24,6 +25,40 @@ interface TerminalTab {
 const MAX_TERMINALS = 4
 const TERMINAL_FONT_FAMILY =
   '"SFMono-Regular", "Cascadia Code", "Liberation Mono", Menlo, Consolas, monospace'
+
+function terminalTheme(themeId: string): XTermTerminal['options']['theme'] {
+  const { colors } = UI_THEME_PALETTES[builtInThemeId(themeId)]
+  const rootStyle = getComputedStyle(document.documentElement)
+  const readColor = (name: keyof typeof colors): string =>
+    rootStyle.getPropertyValue(`--theme-${name}`).trim() || colors[name]
+  const background = readColor('editor')
+  const foreground = readColor('text')
+  const accent = readColor('accent')
+  return {
+    background,
+    foreground,
+    cursor: accent,
+    cursorAccent: background,
+    selectionBackground: readColor('accentMuted'),
+    selectionForeground: foreground,
+    black: '#1a212b',
+    red: readColor('danger'),
+    green: readColor('success'),
+    yellow: readColor('warning'),
+    blue: accent,
+    magenta: '#c792ea',
+    cyan: colors.accentStrong,
+    white: foreground,
+    brightBlack: readColor('textMuted'),
+    brightRed: '#ff9a9a',
+    brightGreen: '#a5e8b3',
+    brightYellow: '#f6da8f',
+    brightBlue: '#9dc2ff',
+    brightMagenta: '#dcb4f5',
+    brightCyan: '#93e0d3',
+    brightWhite: '#f3f7fc'
+  }
+}
 
 // Implémente la logique de clean terminal message.
 function cleanTerminalMessage(message: string): string {
@@ -57,6 +92,7 @@ interface TerminalSessionViewProps {
   session: TerminalTab
   active: boolean
   fontSize: number
+  themeId: string
   onReady: (id: string, shell: string) => void
   onStatus: (id: string, status: TerminalStatus, message: string | null) => void
   onRestart: (id: string) => void
@@ -67,6 +103,7 @@ function TerminalSessionView({
   session,
   active,
   fontSize,
+  themeId,
   onReady,
   onStatus,
   onRestart
@@ -150,30 +187,7 @@ function TerminalSessionView({
       scrollback: 7_500,
       smoothScrollDuration: 100,
       minimumContrastRatio: 4.5,
-      theme: {
-        background: '#0d1219',
-        foreground: '#d2dae5',
-        cursor: '#68b5ff',
-        cursorAccent: '#0d1219',
-        selectionBackground: '#27435f',
-        selectionForeground: '#f0f5fb',
-        black: '#1a212b',
-        red: '#f37878',
-        green: '#8bd49c',
-        yellow: '#e9c46a',
-        blue: '#7ca9f1',
-        magenta: '#c792ea',
-        cyan: '#70c7ba',
-        white: '#d2dae5',
-        brightBlack: '#657184',
-        brightRed: '#ff9a9a',
-        brightGreen: '#a5e8b3',
-        brightYellow: '#f6da8f',
-        brightBlue: '#9dc2ff',
-        brightMagenta: '#dcb4f5',
-        brightCyan: '#93e0d3',
-        brightWhite: '#f3f7fc'
-      }
+      theme: terminalTheme(themeId)
     })
     const fitAddon = new FitAddon()
     term.loadAddon(fitAddon)
@@ -386,6 +400,7 @@ function TerminalSessionView({
     }
 
     term.options.fontSize = fontSize
+    term.options.theme = terminalTheme(themeId)
     window.requestAnimationFrame(() => {
       if (!active) {
         return
@@ -396,7 +411,7 @@ function TerminalSessionView({
         // Ignore transient sizing errors.
       }
     })
-  }, [active, fontSize])
+  }, [active, fontSize, themeId])
 
   useEffect(() => {
     if (!active) {
@@ -549,6 +564,7 @@ export function TerminalView({ active }: { active: boolean }): React.JSX.Element
   const startedRef = useRef(false)
   const counterRef = useRef(0)
   const fontSize = useEditorStore((state) => state.settings.terminalFontSize)
+  const themeId = useEditorStore((state) => state.settings.theme)
 
   const handleReady = useCallback((id: string, shell: string) => {
     setSessions((current) =>
@@ -795,6 +811,7 @@ export function TerminalView({ active }: { active: boolean }): React.JSX.Element
                 session={session}
                 active={active && activeSession?.id === session.id}
                 fontSize={fontSize}
+                themeId={themeId}
                 onReady={handleReady}
                 onStatus={handleStatus}
                 onRestart={restartSession}

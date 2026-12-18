@@ -25,8 +25,43 @@ function truncate(str, max = config.MAX_OUTPUT_LENGTH) {
 /** Resolve a path relative to the working directory */
 // Résout une référence vers sa valeur effective.
 function resolve(filePath) {
-  if (path.isAbsolute(filePath)) return filePath;
-  return path.resolve(config.WORKING_DIR, filePath);
+  const configuredRoot = path.resolve(config.WORKING_DIR);
+  const root = fs.realpathSync(configuredRoot);
+  const target = path.isAbsolute(filePath)
+    ? path.resolve(filePath)
+    : path.resolve(configuredRoot, filePath);
+  const isWithin = (base, candidate) => {
+    const relative = path.relative(base, candidate);
+    return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  };
+
+  if (!isWithin(configuredRoot, target) && !isWithin(root, target)) {
+    throw new Error(`Path is outside the workspace: ${filePath}`);
+  }
+
+  let existing = target;
+  while (true) {
+    try {
+      fs.lstatSync(existing);
+      break;
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+      const parent = path.dirname(existing);
+      if (parent === existing) throw new Error(`Cannot resolve workspace path: ${filePath}`);
+      existing = parent;
+    }
+  }
+
+  let canonicalExisting;
+  try {
+    canonicalExisting = fs.realpathSync(existing);
+  } catch (error) {
+    throw new Error(`Path traverses an unresolved symbolic link: ${filePath}`, { cause: error });
+  }
+  if (!isWithin(root, canonicalExisting)) {
+    throw new Error(`Path resolves outside the workspace: ${filePath}`);
+  }
+  return target;
 }
 
 // Formate une taille octet lisible.
@@ -58,6 +93,7 @@ function walk(root, { hidden = false, maxDepth = Infinity, limit = 300, dirs = t
     for (const e of entries) {
       if (out.length >= limit) return;
       if (SKIP_DIRS.has(e.name) || (!hidden && e.name.startsWith('.'))) continue;
+      if (e.isSymbolicLink()) continue;
       const abs = path.join(dir, e.name);
       if (e.isDirectory()) {
         if (dirs) out.push(abs + path.sep);

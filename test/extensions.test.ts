@@ -40,6 +40,19 @@ test('parses supported declarative extension contributions', () => {
   assert.equal(manifest.contributes.panels[0]?.content, 'Plain text extension panel.')
 })
 
+test('preserves unsupported extension host features for user-visible warnings', () => {
+  const unsupportedFeatures = [
+    'Code d’extension (main/browser) : hôte JavaScript non pris en charge'
+  ]
+  const manifest: Record<string, unknown> = structuredClone(validManifest)
+  manifest.unsupportedFeatures = unsupportedFeatures
+
+  assert.deepEqual(
+    parseExtensionManifest(manifest).unsupportedFeatures,
+    unsupportedFeatures
+  )
+})
+
 test('rejects extension commands that could execute arbitrary code', () => {
   const manifest = structuredClone(validManifest)
   manifest.contributes.commands[0]!.action = 'run-shell-command'

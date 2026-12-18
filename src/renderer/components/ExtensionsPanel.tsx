@@ -222,18 +222,24 @@ export function ExtensionsPanel(): React.JSX.Element {
       </nav>
       <div className="extensions-toolbar">
         {tab === 'marketplace' ? (
-          <form className="extensions-search" onSubmit={(event) => {
-            event.preventDefault()
-            void loadMarketplace(searchQuery)
-          }}>
-            <Search size={13} />
-            <input
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Rechercher sur Open VSX"
-              aria-label="Rechercher une extension Open VSX"
-            />
-          </form>
+          <>
+            <form className="extensions-search" onSubmit={(event) => {
+              event.preventDefault()
+              void loadMarketplace(searchQuery)
+            }}>
+              <Search size={13} />
+              <input
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Rechercher sur Open VSX"
+                aria-label="Rechercher une extension Open VSX"
+              />
+            </form>
+            <p className="extension-host-warning" role="note">
+              Les extensions nécessitant un hôte d’extension JavaScript ne sont pas exécutées ;
+              seules leurs contributions déclaratives compatibles sont chargées.
+            </p>
+          </>
         ) : null}
         <button
           type="button"
@@ -276,6 +282,12 @@ export function ExtensionsPanel(): React.JSX.Element {
                   <strong>{extension.manifest.name}</strong>
                   <span>{extension.manifest.publisher} · v{extension.manifest.version} · {extension.source === 'local' ? 'locale' : 'catalogue'}</span>
                   <p>{extension.manifest.description}</p>
+                  {extension.manifest.unsupportedFeatures?.length ? (
+                    <p className="extension-host-warning" role="note">
+                      Hôte d’extension non pris en charge. Le code associé n’est pas exécuté.
+                      Fonctionnalités : {extension.manifest.unsupportedFeatures.join(', ')}.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="extension-card-actions">
                   <button

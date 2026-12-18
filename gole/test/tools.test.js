@@ -34,6 +34,42 @@ test('write_file overwrites and appends', async () => {
   assert.strictEqual(read('a/b.txt'), 'one\ntwo\n');
 });
 
+test('file tools reject paths outside the workspace and external symlinks', async t => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gole-outside-'));
+  try {
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside');
+    await assert.rejects(
+      executeTool('read_file', { path: path.join(outside, 'secret.txt') }),
+      /outside the workspace/
+    );
+    await assert.rejects(
+      executeTool('write_file', { path: path.join(outside, 'new.txt'), content: 'blocked' }),
+      /outside the workspace/
+    );
+
+    try {
+      fs.symlinkSync(outside, path.join(dir, 'external-link'), process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (error) {
+      if (['EPERM', 'EACCES', 'ENOSYS'].includes(error.code)) {
+        t.skip('symbolic links are unavailable in this environment');
+        return;
+      }
+      throw error;
+    }
+    await assert.rejects(
+      executeTool('read_file', { path: 'external-link/secret.txt' }),
+      /outside the workspace/
+    );
+    await assert.rejects(
+      executeTool('write_file', { path: 'external-link/new.txt', content: 'blocked' }),
+      /outside the workspace/
+    );
+    assert.doesNotMatch(await executeTool('find_files', { pattern: 'secret.txt' }), /external-link/);
+  } finally {
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 // Vérifie : replace_in_file keeps "$&" literally and requires a unique match.
 test('replace_in_file keeps "$&" literally and requires a unique match', async () => {
   file('r.js', 'const a = X;\nconst b = Y;\nconst c = Y;\n');

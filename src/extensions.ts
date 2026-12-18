@@ -57,6 +57,7 @@ export interface ExtensionManifest {
   publisher: string
   version: string
   description: string
+  unsupportedFeatures?: string[]
   contributes: {
     commands: ExtensionCommand[]
     menus: ExtensionMenuItem[]
@@ -285,6 +286,11 @@ export function parseExtensionManifest(value: unknown): ExtensionManifest {
     }
   })
   const version = readText(value.version, 'version', 40)
+  const unsupportedFeatures = readArray(
+    value.unsupportedFeatures,
+    'unsupportedFeatures',
+    (feature) => readText(feature, 'unsupportedFeatures', 120)
+  )
   if (!VERSION_PATTERN.test(version)) {
     throw new Error('La version de l’extension doit suivre le format x.y.z.')
   }
@@ -306,6 +312,7 @@ export function parseExtensionManifest(value: unknown): ExtensionManifest {
     publisher: readText(value.publisher, 'publisher', 100),
     version,
     description: readText(value.description, 'description', 500),
+    ...(unsupportedFeatures.length > 0 ? { unsupportedFeatures } : {}),
     contributes: { commands, menus, panels, themes, languages, grammars }
   }
 }

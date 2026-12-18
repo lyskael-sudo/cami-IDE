@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { File } from 'lucide-react'
+import { File, Image as ImageIcon } from 'lucide-react'
 import cIcon from 'simple-icons/icons/c.svg?url'
 import cppIcon from 'simple-icons/icons/cplusplus.svg?url'
 import cssIcon from 'simple-icons/icons/css.svg?url'
@@ -14,7 +14,7 @@ import rubyIcon from 'simple-icons/icons/ruby.svg?url'
 import rustIcon from 'simple-icons/icons/rust.svg?url'
 import typescriptIcon from 'simple-icons/icons/typescript.svg?url'
 import yamlIcon from 'simple-icons/icons/yaml.svg?url'
-import { languageForPath } from '../store/editorStore'
+import { isRasterImagePath, isSvgPath, languageForPath } from '../store/editorStore'
 
 interface LanguageBrand {
   icon: string
@@ -46,6 +46,9 @@ export function LanguageIcon({
   filePath: string
   size?: number
 }): React.JSX.Element {
+  if (isRasterImagePath(filePath) || isSvgPath(filePath)) {
+    return <ImageIcon size={size} strokeWidth={1.7} aria-hidden="true" />
+  }
   const brand = LANGUAGE_BRANDS[languageForPath(filePath)]
   if (!brand) {
     return <File size={size - 1} strokeWidth={1.7} aria-hidden="true" />

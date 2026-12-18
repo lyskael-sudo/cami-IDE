@@ -4,9 +4,14 @@ import { useDebugStore } from './store/debugStore'
 import { registerExtensionLanguages, useEditorStore } from './store/editorStore'
 import { useTaskStore } from './store/taskStore'
 import { installIntelligence } from './intelligence'
+import { builtInThemeId, UI_THEME_PALETTES, type UiThemePalette } from './components/editorThemes'
 
 const languageDisposables = new Map<string, monaco.IDisposable[]>()
 const grammarDisposables = new Map<string, monaco.IDisposable[]>()
+const extensionThemes = new Map<
+  string,
+  { base: 'vs' | 'vs-dark'; colors: Record<string, string>; extensionName: string }
+>()
 let disposeIntelligence: (() => void) | null = null
 
 export function extensionThemeId(extensionId: string, themeId: string): string {
@@ -116,7 +121,11 @@ function registerOpenVsxGrammar(extension: InstalledExtension, grammar: {
       let parsed: Record<string, unknown>
       try {
         parsed = JSON.parse(source) as Record<string, unknown>
-      } catch {
+      } catch (error) {
+        useEditorStore.getState().appendOutput(
+          'warning',
+          `[Extensions] Grammaire invalide ${grammar.path} (${extension.manifest.name}): ${String(error)}`
+        )
         return
       }
       const rootPatterns = Array.isArray(parsed.patterns) ? parsed.patterns : []
@@ -127,8 +136,11 @@ function registerOpenVsxGrammar(extension: InstalledExtension, grammar: {
         if (typeof pattern.match === 'string') {
           try {
             rules.push([new RegExp(pattern.match), textMateScopeToMonacoToken(pattern.name)])
-          } catch {
-            // Ignore malformed expressions from third-party grammars.
+          } catch (error) {
+            useEditorStore.getState().appendOutput(
+              'warning',
+              `[Extensions] Expression de grammaire invalide ${grammar.path}: ${String(error)}`
+            )
           }
         }
       }
@@ -140,11 +152,62 @@ function registerOpenVsxGrammar(extension: InstalledExtension, grammar: {
         })
       ])
     })
-    .catch(() => undefined)
+    .catch((error: unknown) => {
+      useEditorStore.getState().appendOutput(
+        'warning',
+        `[Extensions] Impossible de charger la grammaire ${grammar.path}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
+    })
+}
+
+export function applyUiTheme(themeId: string): void {
+  const root = document.documentElement
+  const extensionTheme = extensionThemes.get(themeId)
+  const builtInId = builtInThemeId(
+    extensionTheme ? (extensionTheme.base === 'vs' ? 'cami-light' : 'cami-dark') : themeId
+  )
+  const palette = UI_THEME_PALETTES[builtInId]
+  root.dataset.camiTheme = builtInId
+  root.style.colorScheme = palette.colorScheme
+  const colors: UiThemePalette['colors'] = { ...palette.colors }
+  if (extensionTheme) {
+    const colorMap: Partial<Record<keyof UiThemePalette['colors'], string[]>> = {
+      root: ['editor.background'],
+      titlebar: ['titleBar.activeBackground', 'editorGroupHeader.tabsBackground'],
+      activity: ['activityBar.background', 'sideBar.background'],
+      sidebar: ['sideBar.background'],
+      editor: ['editor.background'],
+      panel: ['panel.background', 'terminal.background'],
+      tabbar: ['editorGroupHeader.tabsBackground'],
+      elevated: ['editorWidget.background', 'editorSuggestWidget.background'],
+      hover: ['list.hoverBackground', 'editorSuggestWidget.selectedBackground'],
+      active: ['list.activeSelectionBackground', 'tab.activeBackground'],
+      input: ['input.background'],
+      border: ['contrastBorder', 'panel.border'],
+      borderStrong: ['focusBorder', 'contrastBorder'],
+      text: ['editor.foreground'],
+      textSecondary: ['sideBar.foreground', 'descriptionForeground'],
+      accent: ['focusBorder', 'activityBarBadge.background'],
+      accentStrong: ['activityBarBadge.foreground'],
+      focus: ['focusBorder']
+    }
+    for (const [key, colorKeys] of Object.entries(colorMap) as Array<
+      [keyof UiThemePalette['colors'], string[]]
+    >) {
+      const color = colorKeys.map((candidate) => extensionTheme.colors[candidate]).find(Boolean)
+      if (color) colors[key] = color
+    }
+  }
+  for (const [key, value] of Object.entries(colors)) {
+    root.style.setProperty(`--theme-${key}`, value)
+  }
 }
 
 export function registerExtensionContributions(extensions: InstalledExtension[]): void {
   const active = extensions.filter((extension) => extension.enabled)
+  extensionThemes.clear()
   const intEntry = extensions.find((extension) => extension.manifest.id === 'int')
   const intEnabled = intEntry ? intEntry.enabled : true
   if (intEnabled && !disposeIntelligence) {
@@ -157,7 +220,13 @@ export function registerExtensionContributions(extensions: InstalledExtension[])
   const activeLanguageIds = new Set<string>()
   for (const extension of active) {
     for (const theme of extension.manifest.contributes.themes) {
-      monaco.editor.defineTheme(extensionThemeId(extension.manifest.id, theme.id), {
+      const themeId = extensionThemeId(extension.manifest.id, theme.id)
+      extensionThemes.set(themeId, {
+        base: theme.base,
+        colors: theme.colors,
+        extensionName: extension.manifest.name
+      })
+      monaco.editor.defineTheme(themeId, {
         base: theme.base,
         inherit: true,
         colors: theme.colors,
@@ -208,7 +277,9 @@ export function registerExtensionContributions(extensions: InstalledExtension[])
   if (currentTheme.startsWith('cami-extension-') && !themeIds.has(currentTheme)) {
     useEditorStore.getState().updateSettings({ theme: 'cami-dark' })
   }
-  monaco.editor.setTheme(useEditorStore.getState().settings.theme)
+  const selectedTheme = useEditorStore.getState().settings.theme
+  applyUiTheme(selectedTheme)
+  monaco.editor.setTheme(selectedTheme)
 }
 
 export function runExtensionAction(action: ExtensionAction): void {

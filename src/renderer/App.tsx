@@ -13,7 +13,7 @@ import { StatusBar } from './components/StatusBar'
 import { TabBar } from './components/TabBar'
 import { TitleBar } from './components/TitleBar'
 import { getErrorMessage } from './store/editorStore'
-import { registerExtensionContributions } from './extensionsRuntime'
+import { applyUiTheme, registerExtensionContributions } from './extensionsRuntime'
 
 const Editor = lazy(() =>
   import('./components/Editor').then(({ Editor: LazyEditor }) => ({
@@ -154,6 +154,7 @@ function activeCodeEditor(): monaco.editor.ICodeEditor | undefined {
 // Rend le composant App avec son interface et ses interactions.
 export function App(): React.JSX.Element {
   const workspacePath = useEditorStore((state) => state.workspace?.path ?? null)
+  const themeId = useEditorStore((state) => state.settings.theme)
   const workspaceTrust = useEditorStore((state) => state.workspaceTrust)
   const workspaceTrustLoading = useEditorStore((state) => state.workspaceTrustLoading)
   const workspaceTrustSaving = useEditorStore((state) => state.workspaceTrustSaving)
@@ -192,6 +193,9 @@ export function App(): React.JSX.Element {
     (state) => state.openFiles.reduce((count, file) => count + (file.isDirty ? 1 : 0), 0)
   )
   const [hasOpenedPanel, setHasOpenedPanel] = useState(false)
+  useEffect(() => {
+    applyUiTheme(themeId)
+  }, [themeId])
   useEffect(() => {
     let active = true
     void Promise.all([

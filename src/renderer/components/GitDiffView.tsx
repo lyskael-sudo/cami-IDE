@@ -23,10 +23,12 @@ function languageForFile(filePath: string): string {
 // Rend le composant DiffEditor avec son interface et ses interactions.
 function DiffEditor({
   diff,
-  fontSize
+  fontSize,
+  theme
 }: {
   diff: GitDiffData
   fontSize: number
+  theme: string
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -65,7 +67,7 @@ function DiffEditor({
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       renderOverviewRuler: false,
-      theme: 'cami-dark',
+      theme,
       diffWordWrap: 'on',
       ignoreTrimWhitespace: false,
       renderIndicators: true,
@@ -81,7 +83,7 @@ function DiffEditor({
       originalModel.dispose()
       modifiedModel.dispose()
     }
-  }, [diff, fontSize])
+  }, [diff, fontSize, theme])
 
   if (diff.isBinary) {
     return (
@@ -101,6 +103,7 @@ export function GitDiffView(): React.JSX.Element | null {
   const loading = useEditorStore((state) => state.gitDiffLoading)
   const close = useEditorStore((state) => state.closeGitDiff)
   const fontSize = useEditorStore((state) => state.settings.fontSize)
+  const theme = useEditorStore((state) => state.settings.theme)
 
   useEffect(() => {
     if (!diff && !loading) {
@@ -161,7 +164,7 @@ export function GitDiffView(): React.JSX.Element | null {
               Calcul du diff…
             </div>
           ) : diff ? (
-            <DiffEditor diff={diff} fontSize={fontSize} />
+            <DiffEditor diff={diff} fontSize={fontSize} theme={theme} />
           ) : null}
         </div>
       </section>

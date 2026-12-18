@@ -68,6 +68,15 @@ export interface FileContents {
   mtimeMs: number
 }
 
+export interface ImageFileContents {
+  path: string
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml'
+  content: string
+  encoding: 'base64' | 'utf8'
+  size: number
+  mtimeMs: number
+}
+
 export interface WriteFileResult {
   size: number
   mtimeMs: number
@@ -514,6 +523,7 @@ export interface WorkspaceAPI {
   initializeCompiledTemplates: () => Promise<WorkspaceTemplateResult>
   readDirectory: (directoryPath?: string) => Promise<FileEntry[]>
   readFile: (filePath: string) => Promise<FileContents>
+  readImage: (filePath: string) => Promise<ImageFileContents>
   writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
   search: (query: string, options?: SearchOptions) => Promise<SearchResponse>
   gitStatus: () => Promise<GitStatus>
@@ -733,6 +743,7 @@ const electronAPI: ElectronAPI = {
     readDirectory: (directoryPath) =>
       ipcRenderer.invoke('workspace:read-directory', directoryPath),
     readFile: (filePath) => ipcRenderer.invoke('workspace:read-file', filePath),
+    readImage: (filePath) => ipcRenderer.invoke('workspace:read-image', filePath),
     writeFile: (filePath, content) =>
       ipcRenderer.invoke('workspace:write-file', filePath, content),
     search: (query, options) => ipcRenderer.invoke('workspace:search', query, options),
