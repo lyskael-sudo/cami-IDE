@@ -284,6 +284,22 @@ export function registerExtensionContributions(extensions: InstalledExtension[])
 
 export function runExtensionAction(action: ExtensionAction): void {
   const store = useEditorStore.getState()
+  const isWorkspaceTrusted =
+    store.workspace !== null &&
+    store.workspaceTrust?.workspacePath === store.workspace.path &&
+    store.workspaceTrust.decision === 'trusted'
+  if (
+    !isWorkspaceTrusted &&
+    ['show-debug', 'show-tasks', 'show-gole', 'toggle-terminal'].includes(action)
+  ) {
+    store.appendOutput(
+      'warning',
+      `[Extensions] Action « ${action} » désactivée : approuvez le workspace pour utiliser les outils.`
+    )
+    store.showPanel('output')
+    return
+  }
+
   switch (action) {
     case 'open-settings':
       store.setSidebarView('settings')

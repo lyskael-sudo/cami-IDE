@@ -1,6 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import type { BrowserWindow, WebContents } from 'electron'
+import { formatGoleError, isCodeProvider, type GoleMode } from '../goleTypes'
 import type { GoleChatEvent, GolePreferences } from '../preload'
 
 interface PendingPrompt {
@@ -39,6 +40,7 @@ export class GoleChatManager {
   private goleHome: string | null = null
   private browser: GolePreferences['browser'] | null = null
   private ai: GolePreferences['ai'] | null = null
+  private mode: GoleMode | null = null
   private openaiConfigSignature: string | null = null
   private ownerWindow: BrowserWindow | null = null
   private restoreBounds: CompanionBounds | null = null
@@ -65,11 +67,21 @@ export class GoleChatManager {
     }
 
     const owner = window.webContents
-    const openaiConfigSignature = JSON.stringify(
-      preferences.ai === 'openrouter'
-        ? preferences.openrouter ?? null
-        : preferences.openaiCompatible ?? null
-    )
+    const effectiveMode: GoleMode =
+      preferences.mode ?? (isCodeProvider(preferences.ai) ? 'code' : 'browser')
+    const activeApi =
+      effectiveMode === 'code'
+        ? preferences.ai === 'openrouter'
+          ? preferences.openrouter ?? null
+          : preferences.ai === 'openai'
+            ? preferences.openai ?? null
+            : preferences.openaiCompatible ?? null
+        : null
+    const openaiConfigSignature = JSON.stringify({
+      mode: effectiveMode,
+      api: activeApi,
+      codeAgent: effectiveMode === 'code' ? preferences.codeAgent ?? null : null
+    })
     if (
       this.child &&
       (this.owner !== owner ||
@@ -77,7 +89,8 @@ export class GoleChatManager {
         this.bridgePath !== bridgePath ||
         this.webkitBinary !== webkitBinary ||
         this.goleHome !== goleHome ||
-        this.browser !== preferences.browser ||
+        this.mode !== effectiveMode ||
+        (effectiveMode === 'browser' && this.browser !== preferences.browser) ||
         this.ai !== preferences.ai ||
         this.openaiConfigSignature !== openaiConfigSignature)
     ) {
@@ -89,10 +102,10 @@ export class GoleChatManager {
         window,
         workspacePath,
         bridgePath,
-        webkitBinary,
+        effectiveMode === 'browser' ? webkitBinary : null,
         goleHome,
         preferences,
-        getLayout()
+        effectiveMode === 'browser' ? getLayout() : null
       )
     }
 
@@ -168,6 +181,7 @@ export class GoleChatManager {
     this.goleHome = null
     this.browser = null
     this.ai = null
+    this.mode = null
     this.openaiConfigSignature = null
     this.ready = false
     this.workerReportedError = false
@@ -218,24 +232,50 @@ export class GoleChatManager {
     }
 
     const nodeExecutable = process.env.NODE?.trim()
+    const effectiveMode: GoleMode =
+      preferences.mode ?? (isCodeProvider(preferences.ai) ? 'code' : 'browser')
+    const resolvedProvider =
+      effectiveMode === 'code'
+        ? preferences.ai === 'openrouter'
+          ? 'openrouter'
+          : 'openai-compatible'
+        : preferences.ai === 'gemini'
+          ? 'gemini'
+          : 'deepseek'
     const childEnv: NodeJS.ProcessEnv = {
       ...process.env,
       CAMI_GOLE_HOME: goleHome,
-      CAMI_GOLE_BROWSER: preferences.browser,
-      CAMI_GOLE_AI: preferences.ai
+      CAMI_GOLE_MODE: effectiveMode,
+      CAMI_GOLE_BROWSER: effectiveMode === 'browser' ? preferences.browser : 'none',
+      CAMI_GOLE_AI: resolvedProvider
     }
+    // Séparation stricte : aucune clé API transmise en mode Navigateur, aucun navigateur en mode Code.
     const apiPreferences =
-      preferences.ai === 'openrouter'
-        ? preferences.openrouter
-        : preferences.openaiCompatible
-    if (apiPreferences) {
+      effectiveMode === 'code'
+        ? preferences.ai === 'openrouter'
+          ? preferences.openrouter
+          : preferences.ai === 'openai'
+            ? preferences.openai
+            : preferences.openaiCompatible
+        : undefined
+    if (effectiveMode === 'code' && apiPreferences) {
       childEnv.CAMI_GOLE_OPENAI_BASE_URL = apiPreferences.baseUrl
       childEnv.CAMI_GOLE_OPENAI_API_KEY = apiPreferences.apiKey
       childEnv.CAMI_GOLE_OPENAI_MODEL = apiPreferences.model
+      if (preferences.codeAgent) {
+        childEnv.CAMI_GOLE_APPROVAL_LEVEL = preferences.codeAgent.approvalLevel
+        childEnv.CAMI_GOLE_MAX_ITERATIONS = String(preferences.codeAgent.maxIterations)
+        childEnv.CAMI_GOLE_TEMPERATURE = String(preferences.codeAgent.temperature)
+        childEnv.CAMI_GOLE_MAX_TOKENS = String(preferences.codeAgent.maxTokens)
+      }
     } else {
       delete childEnv.CAMI_GOLE_OPENAI_BASE_URL
       delete childEnv.CAMI_GOLE_OPENAI_API_KEY
       delete childEnv.CAMI_GOLE_OPENAI_MODEL
+      delete childEnv.CAMI_GOLE_APPROVAL_LEVEL
+      delete childEnv.CAMI_GOLE_MAX_ITERATIONS
+      delete childEnv.CAMI_GOLE_TEMPERATURE
+      delete childEnv.CAMI_GOLE_MAX_TOKENS
     }
     if (layout) {
       childEnv.CAMI_COMPANION_X = String(layout.companionBounds.x)
@@ -276,11 +316,12 @@ export class GoleChatManager {
     this.goleHome = goleHome
     this.browser = preferences.browser
     this.ai = preferences.ai
-    this.openaiConfigSignature = JSON.stringify(
-      preferences.ai === 'openrouter'
-        ? preferences.openrouter ?? null
-        : preferences.openaiCompatible ?? null
-    )
+    this.mode = effectiveMode
+    this.openaiConfigSignature = JSON.stringify({
+      mode: effectiveMode,
+      api: effectiveMode === 'code' ? apiPreferences ?? null : null,
+      codeAgent: effectiveMode === 'code' ? preferences.codeAgent ?? null : null
+    })
     this.ready = false
     this.ownerDestroyedListener = () => this.dispose()
     owner.once('destroyed', this.ownerDestroyedListener)
@@ -386,9 +427,12 @@ export class GoleChatManager {
   /** Implémente l’opération « emit ». */
   private emit(event: GoleChatEvent): void {
     const owner = this.owner
-    if (owner && !owner.isDestroyed()) {
-      owner.send('gole-chat:event', event)
-    }
+    if (!owner || owner.isDestroyed()) return
+    const payload: GoleChatEvent =
+      event.type === 'error'
+        ? { ...event, message: formatGoleError(event.message) }
+        : event
+    owner.send('gole-chat:event', payload)
   }
 
   /** Implémente l’opération « detach Owner Listener ». */

@@ -6,6 +6,28 @@ import type {
   OpenVsxExtension
 } from '../extensions'
 
+import type {
+  GoleApiTestResult,
+  GoleCodeAgentSettings,
+  GoleMode,
+  GoleSession,
+  GoleSessionSummary,
+  GoleSkill,
+  GoleStorageInfo
+} from '../goleTypes'
+
+export type {
+  GoleApiTestResult,
+  GoleApprovalLevel,
+  GoleCodeAgentSettings,
+  GoleMode,
+  GoleProposedEdit,
+  GoleSession,
+  GoleSessionMessage,
+  GoleSessionSummary,
+  GoleSkill,
+  GoleStorageInfo
+} from '../goleTypes'
 export type { MenuCommand } from '../menuCommands'
 
 export type CloseDialogAction = 'save' | 'discard' | 'cancel'
@@ -332,7 +354,7 @@ export type GoleChatEvent =
   | { type: 'error'; message: string; requestId?: string | null }
 
 export type GoleBrowser = 'cami-browser' | 'chromium' | 'firefox' | 'brave' | 'librewolf' | 'tor'
-export type GoleAIProvider = 'deepseek' | 'gemini' | 'openai-compatible' | 'openrouter'
+export type GoleAIProvider = 'deepseek' | 'gemini' | 'openai-compatible' | 'openrouter' | 'openai'
 
 export interface GoleOpenAICompatiblePreferences {
   baseUrl: string
@@ -341,10 +363,13 @@ export interface GoleOpenAICompatiblePreferences {
 }
 
 export interface GolePreferences {
+  mode?: GoleMode
   browser: GoleBrowser
   ai: GoleAIProvider
   openaiCompatible?: GoleOpenAICompatiblePreferences
   openrouter?: GoleOpenAICompatiblePreferences
+  openai?: GoleOpenAICompatiblePreferences
+  codeAgent?: GoleCodeAgentSettings
 }
 
 export interface TaskDefinition {
@@ -656,6 +681,22 @@ export interface GoleAPI {
   stop: () => Promise<void>
   approveTool: (approvalId: string, approved: boolean) => Promise<void>
   onEvent: (listener: (event: GoleChatEvent) => void) => () => void
+  listSessions: () => Promise<GoleSessionSummary[]>
+  getSession: (id: string) => Promise<GoleSession | null>
+  saveSession: (session: GoleSession) => Promise<GoleSession>
+  renameSession: (id: string, title: string) => Promise<GoleSession>
+  deleteSession: (id: string) => Promise<void>
+  exportSession: (id: string) => Promise<string | null>
+  pruneSessions: (days: number) => Promise<number>
+  storageInfo: () => Promise<GoleStorageInfo>
+  listSkills: () => Promise<GoleSkill[]>
+  setSkillEnabled: (id: string, enabled: boolean) => Promise<GoleSkill[]>
+  testApiConnection: (baseUrl: string, apiKey: string, model: string) => Promise<GoleApiTestResult>
+  applyEditBlock: (
+    filePath: string,
+    originalSnippet: string,
+    proposedSnippet: string
+  ) => Promise<{ applied: boolean; path: string }>
 }
 
 export interface ExtensionAPI {
@@ -870,7 +911,21 @@ const electronAPI: ElectronAPI = {
     stop: () => ipcRenderer.invoke('gole-chat:stop'),
     approveTool: (approvalId, approved) =>
       ipcRenderer.invoke('gole-chat:approve-tool', approvalId, approved),
-    onEvent: (listener) => subscribe<GoleChatEvent>('gole-chat:event', listener)
+    onEvent: (listener) => subscribe<GoleChatEvent>('gole-chat:event', listener),
+    listSessions: () => ipcRenderer.invoke('gole-sessions:list'),
+    getSession: (id) => ipcRenderer.invoke('gole-sessions:get', id),
+    saveSession: (session) => ipcRenderer.invoke('gole-sessions:save', session),
+    renameSession: (id, title) => ipcRenderer.invoke('gole-sessions:rename', id, title),
+    deleteSession: (id) => ipcRenderer.invoke('gole-sessions:delete', id),
+    exportSession: (id) => ipcRenderer.invoke('gole-sessions:export', id),
+    pruneSessions: (days) => ipcRenderer.invoke('gole-sessions:prune', days),
+    storageInfo: () => ipcRenderer.invoke('gole-sessions:storage-info'),
+    listSkills: () => ipcRenderer.invoke('gole-skills:list'),
+    setSkillEnabled: (id, enabled) => ipcRenderer.invoke('gole-skills:set-enabled', id, enabled),
+    testApiConnection: (baseUrl, apiKey, model) =>
+      ipcRenderer.invoke('gole-api:test', baseUrl, apiKey, model),
+    applyEditBlock: (filePath, originalSnippet, proposedSnippet) =>
+      ipcRenderer.invoke('gole-edit:apply-block', filePath, originalSnippet, proposedSnippet)
   },
   extensions: {
     marketplace: () => ipcRenderer.invoke('extensions:marketplace'),

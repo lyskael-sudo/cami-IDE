@@ -22,6 +22,7 @@ import type {
 } from '../preload'
 import { childEnvironment, findExecutable } from './processUtils'
 import { parseJsonc } from './jsonc'
+import { enrichLspLaunchOptions } from './lspWorkspaceProfile'
 
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 const MAX_INCOMING_MESSAGE_BYTES = 32 * 1024 * 1024
@@ -142,10 +143,23 @@ const BUILTIN_DEFINITIONS: DefaultDefinition[] = [
     label: 'Python',
     languages: ['python'],
     candidates: [
-      { command: 'pyright-langserver', args: ['--stdio'] },
       { command: 'basedpyright-langserver', args: ['--stdio'] },
-      { command: 'pylsp', args: [] }
+      { command: 'pyright-langserver', args: ['--stdio'] },
+      { command: 'pylsp', args: [] },
+      { command: 'ruff', args: ['server'] }
     ]
+  },
+  {
+    id: 'typescript',
+    label: 'TypeScript / JavaScript',
+    languages: ['typescript', 'javascript', 'typescriptreact', 'javascriptreact'],
+    candidates: [{ command: 'typescript-language-server', args: ['--stdio'] }]
+  },
+  {
+    id: 'sql',
+    label: 'SQL',
+    languages: ['sql'],
+    candidates: [{ command: 'sqls', args: [] }]
   },
   {
     id: 'rust',
@@ -1406,10 +1420,36 @@ export class LspManager {
       return null
     }
 
+    const enriched = definition.custom
+      ? {
+          args: command.args,
+          env: definition.env,
+          initializationOptions: definition.initializationOptions,
+          summary: null
+        }
+      : await enrichLspLaunchOptions(
+          definition.id,
+          command.command,
+          command.args,
+          definition.env,
+          definition.initializationOptions,
+          root
+        )
+
     const resolvedDefinition: ServerDefinition = {
       ...definition,
       command: command.command,
-      args: command.args
+      args: enriched.args,
+      env: enriched.env,
+      initializationOptions: enriched.initializationOptions
+    }
+
+    if (enriched.summary) {
+      this.send('lsp:log', {
+        serverId: definition.id,
+        level: 'info',
+        message: enriched.summary
+      } satisfies LspLogEvent)
     }
 
     const status: LspServerStatus = {
@@ -1417,8 +1457,10 @@ export class LspManager {
       label: definition.label,
       languages: definition.languages,
       state: 'starting',
-      command: [command.command, ...command.args].join(' '),
-      message: `Démarrage de ${definition.label}…`
+      command: [command.command, ...enriched.args].join(' '),
+      message: enriched.summary
+        ? `Démarrage de ${definition.label} (${enriched.summary})…`
+        : `Démarrage de ${definition.label}…`
     }
     this.statuses.set(definition.id, status)
     this.publishStatuses()

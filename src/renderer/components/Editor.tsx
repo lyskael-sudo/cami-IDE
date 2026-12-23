@@ -385,6 +385,73 @@ monaco.editor.defineTheme('cami-neon', {
   }
 })
 
+monaco.editor.defineTheme('cami-tui', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [
+    { token: 'comment', foreground: '4D8A48', fontStyle: 'italic' },
+    { token: 'keyword', foreground: '4AF626', fontStyle: 'bold' },
+    { token: 'keyword.control', foreground: 'FFB000', fontStyle: 'bold' },
+    { token: 'string', foreground: 'A6F79A' },
+    { token: 'number', foreground: 'FFB000' },
+    { token: 'regexp', foreground: '56D4DD' },
+    { token: 'type', foreground: '56D4DD' },
+    { token: 'type.identifier', foreground: '56D4DD' },
+    { token: 'function', foreground: '8AFF70' },
+    { token: 'variable', foreground: 'D6FFD0' },
+    { token: 'constant', foreground: 'FFB000' },
+    { token: 'delimiter', foreground: '5A9C56' },
+    { token: 'tag', foreground: '4AF626' },
+    { token: 'attribute.name', foreground: '56D4DD' },
+    { token: 'attribute.value', foreground: 'A6F79A' },
+    { token: 'invalid', foreground: 'FF5555' }
+  ],
+  colors: {
+    'editor.background': '#050805',
+    'editor.foreground': '#d6ffd0',
+    'editorLineNumber.foreground': '#356133',
+    'editorLineNumber.activeForeground': '#4af626',
+    'editorGutter.background': '#050805',
+    'editor.lineHighlightBackground': '#0b180b',
+    'editor.lineHighlightBorder': '#1b3b1b',
+    'editor.selectionBackground': '#1b4a18',
+    'editor.inactiveSelectionBackground': '#113010',
+    'editor.selectionHighlightBackground': '#163814',
+    'editor.wordHighlightBackground': '#163814',
+    'editor.wordHighlightStrongBackground': '#21541e',
+    'editor.findMatchBackground': '#594200',
+    'editor.findMatchHighlightBackground': '#382a00',
+    'editorCursor.foreground': '#4af626',
+    'editorWhitespace.foreground': '#1d381d',
+    'editorIndentGuide.background1': '#122612',
+    'editorIndentGuide.activeBackground1': '#2a5a2a',
+    'editorBracketMatch.background': '#163814',
+    'editorBracketMatch.border': '#4af626',
+    'editorBracketHighlight.foreground1': '#4af626',
+    'editorBracketHighlight.foreground2': '#ffb000',
+    'editorBracketHighlight.foreground3': '#56d4dd',
+    'editorOverviewRuler.border': '#2a5a2a',
+    'editorError.foreground': '#ff5555',
+    'editorWarning.foreground': '#ffb000',
+    'editorInfo.foreground': '#56d4dd',
+    'editorWidget.background': '#070b07',
+    'editorWidget.border': '#4af626',
+    'editorSuggestWidget.background': '#070b07',
+    'editorSuggestWidget.border': '#4af626',
+    'editorSuggestWidget.selectedBackground': '#163316',
+    'editorHoverWidget.background': '#070b07',
+    'editorHoverWidget.border': '#4af626',
+    'input.background': '#040704',
+    'input.border': '#2a5a2a',
+    'focusBorder': '#4af626',
+    'scrollbarSlider.background': '#2a5a2a88',
+    'scrollbarSlider.hoverBackground': '#4af626aa',
+    'scrollbarSlider.activeBackground': '#4af626',
+    'minimap.background': '#050805',
+    'minimapSlider.background': '#2a5a2a66'
+  }
+})
+
 // Implémente la logique de editor options.
 function editorOptions(
   settings: EditorSettings,
@@ -413,6 +480,7 @@ function editorOptions(
     tabSize: settings.tabSize,
     insertSpaces: true,
     detectIndentation: false,
+    inlineSuggest: { enabled: true },
     padding: {
       top: 16,
       bottom: 24

@@ -1,5 +1,13 @@
 # Cami
 
+# Cami IDE
+
+<p align="center">
+  <a href="https://github.com/lyskael-sudo/cami-IDE">
+    <img src="assets/icons/cami.png" width="400" alt="Cami-IDE">
+  </a>
+</p>
+
 Cami est un IDE de bureau en cours de création, conçu pour offrir une expérience de développement inspirée des éditeurs modernes comme VS Code. Il est construit avec Electron, React, TypeScript et Monaco Editor.
 
 > **État du projet :** prototype fonctionnel en évolution. Plusieurs fonctions centrales d’un IDE sont déjà présentes, mais Cami n’a pas encore la parité avec un IDE mature. Les fonctions décrites ci-dessous reflètent le code du dépôt, pas une promesse de compatibilité complète.

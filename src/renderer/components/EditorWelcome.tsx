@@ -1,4 +1,5 @@
 import { FolderOpen, FilePlus2, Search, Keyboard, Globe2 } from 'lucide-react'
+import camiIcon from '../../../assets/icons/cami.png'
 import { useEditorStore } from '../store/editorStore'
 import { formatShortcut, isMacPlatform } from './shortcutLabels'
 
@@ -62,7 +63,7 @@ export function EditorWelcome(): React.JSX.Element {
   return (
     <div className="editor-welcome">
       <div className="welcome-mark" aria-hidden="true">
-        <span>C</span>
+        <img src={camiIcon} alt="" className="welcome-mark-img" />
       </div>
       <div className="welcome-heading">
         <h1>Cami</h1>

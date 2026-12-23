@@ -3,7 +3,8 @@ export const AVAILABLE_THEMES = [
   { id: 'cami-light', label: 'Cami Clair', description: 'Thème clair pour environnements lumineux' },
   { id: 'cami-high-contrast', label: 'Contraste Élevé', description: 'Contraste renforcé et accents lisibles' },
   { id: 'cami-dracula', label: 'Dracula', description: 'Palette violette et pastel' },
-  { id: 'cami-neon', label: 'Néo transparent · Cyan/Rouge', description: 'Surfaces translucides, accents cyan et rouge' }
+  { id: 'cami-neon', label: 'Néo transparent · Cyan/Rouge', description: 'Surfaces translucides, accents cyan et rouge' },
+  { id: 'cami-tui', label: 'TUI · Terminal', description: 'Transforme toute l’interface Cami en TUI monospace à bordures nettes' }
 ] as const
 
 export type BuiltInThemeId = (typeof AVAILABLE_THEMES)[number]['id']
@@ -104,6 +105,20 @@ export const UI_THEME_PALETTES: Record<BuiltInThemeId, UiThemePalette> = {
       accent: '#42e8ff', accentStrong: '#7df2ff', accentMuted: '#185c6c',
       accentSurface: 'rgba(12,82,99,.48)', success: '#6de7b2', warning: '#ffd166',
       danger: '#ff5364', focus: '#42e8ff'
+    }
+  },
+  'cami-tui': {
+    colorScheme: 'dark',
+    colors: {
+      root: '#050805', titlebar: '#050805', activity: '#050805',
+      sidebar: '#070b07', editor: '#050805', panel: '#070b07',
+      tabbar: '#050805', elevated: '#0b120b', hover: '#102010',
+      active: '#163316', input: '#040704', border: '#2a5a2a',
+      borderStrong: '#4af626', borderSoft: '#1b3b1b',
+      text: '#d6ffd0', textSecondary: '#8ee088', textMuted: '#5a9c56', textFaint: '#356133',
+      accent: '#4af626', accentStrong: '#8aff70', accentMuted: '#1c4d18',
+      accentSurface: '#0d260b', success: '#4af626', warning: '#ffb000',
+      danger: '#ff5555', focus: '#4af626'
     }
   }
 }

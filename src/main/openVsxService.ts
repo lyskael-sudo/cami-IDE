@@ -38,6 +38,19 @@ function readArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
 }
 
+const ID_SANITIZE_PATTERN = /[^a-z0-9.-]+/g
+
+function normalizeContributionId(raw: string, fallback: string): string {
+  const cleaned = raw.toLowerCase().replace(ID_SANITIZE_PATTERN, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+  return /^[a-z]/.test(cleaned) ? cleaned : fallback
+}
+
+function matchesInstalledFolder(folderName: string, id: string): boolean {
+  const prefix = `${id}-`
+  if (!folderName.startsWith(prefix)) return false
+  return VERSION_PATTERN.test(folderName.slice(prefix.length))
+}
+
 function safeArchiveTarget(root: string, entryName: string): string {
   if (
     !entryName ||
@@ -296,12 +309,25 @@ export class OpenVsxService {
       }
       return null
     }
+    const usedIds = new Set<string>()
+    const claimId = (raw: string, prefix: string, index: number): string => {
+      const base = normalizeContributionId(raw, `${prefix}-${index}`)
+      let candidate = base
+      let counter = 2
+      while (usedIds.has(candidate)) {
+        candidate = `${base.slice(0, 56)}-${counter}`
+        counter += 1
+      }
+      usedIds.add(candidate)
+      return candidate
+    }
     const themes = (await Promise.all(readArray(contributes.themes).map(async (rawTheme, index) => {
       if (!isRecord(rawTheme)) return []
       const themePath = readString(rawTheme.path)
       if (!themePath) return []
-      const id = readString(rawTheme.id) || `theme-${index}`
-      const label = readString(rawTheme.label) || id
+      const rawId = readString(rawTheme.id) || `theme-${index}`
+      const id = claimId(rawId, 'theme', index)
+      const label = readString(rawTheme.label) || rawId
       const body = await readThemeFile(themePath)
       if (!body) return []
       const base = readString(rawTheme.uiTheme).includes('dark') ? 'vs-dark' as const : 'vs' as const
@@ -313,58 +339,63 @@ export class OpenVsxService {
         const foreground = readString(settings.foreground).replace('#', '').toLowerCase()
         if (!/^([0-9a-f]{6}|[0-9a-f]{8})$/i.test(foreground)) return []
         const fontStyle = readString(settings.fontStyle)
-        const scopes = Array.isArray(scope) ? scope : typeof scope === 'string' ? scope.split(',').map((value) => value.trim()) : []
-        return scopes.flatMap((token) => [{
-          token,
-          foreground: foreground.slice(0, 6),
-          ...(fontStyle ? { fontStyle } : {})
-        }])
-      })
+        const validFontStyle = /^(?:italic|bold|underline|strikethrough)(?:\s+(?:italic|bold|underline|strikethrough))*$/.test(fontStyle)
+          ? fontStyle
+          : undefined
+        const scopes = Array.isArray(scope)
+          ? scope.map((value) => readString(value))
+          : typeof scope === 'string'
+            ? scope.split(',').map((value) => value.trim())
+            : []
+        return scopes
+          .filter((token) => /^[\w.-]{1,64}$/.test(token))
+          .map((token) => ({
+            token,
+            foreground: foreground.slice(0, 6),
+            ...(validFontStyle ? { fontStyle: validFontStyle } : {})
+          }))
+      }).slice(0, 100)
       const monacoColors: Record<string, string> = {}
+      let colorCount = 0
       for (const [key, value] of Object.entries(colors)) {
+        if (colorCount >= 100) break
         if (
           /^[\w.-]{1,80}$/.test(key) &&
           typeof value === 'string' &&
           /^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(value)
         ) {
           monacoColors[key] = value
+          colorCount += 1
         }
       }
-      return [{ id, label, base, colors: monacoColors, rules }]
+      return [{ id, label: label.slice(0, 100), base, colors: monacoColors, rules }]
     }))).flat()
 
-    const languages = readArray(contributes.languages).flatMap((rawLanguage) => {
+    const languages = readArray(contributes.languages).flatMap((rawLanguage, index) => {
       if (!isRecord(rawLanguage)) return []
-      const id = readString(rawLanguage.id)
-      if (!id) return []
+      const rawId = readString(rawLanguage.id)
+      if (!rawId) return []
+      const id = claimId(rawId, 'lang', index).replace(/\./g, '-').slice(0, 32)
+      const extensions = readArray(rawLanguage.extensions)
+        .map((value) => readString(value))
+        .filter((ext) => /^\.[a-z\d][a-z\d.-]{0,19}$/i.test(ext))
+      if (extensions.length === 0) return []
       return [{
         id,
-        extensions: readArray(rawLanguage.extensions).map((value) => readString(value)).filter(Boolean),
-        aliases: readArray(rawLanguage.aliases).map((value) => readString(value)).filter(Boolean),
+        extensions,
+        aliases: readArray(rawLanguage.aliases).map((value) => readString(value)).filter(Boolean).slice(0, 20),
         keywords: []
       }]
     })
 
-    const languageIds = new Set(languages.map((language) => language.id))
     const extensionPrefix = `cami-ext-${namespace}.${name}-`
     const grammars = readArray(contributes.grammars).flatMap((rawGrammar, index) => {
       if (!isRecord(rawGrammar)) return []
       const rawLanguage = readString(rawGrammar.language)
-      const language = rawLanguage
-        ? `${extensionPrefix}${rawLanguage}`
-        : ''
+      const language = rawLanguage ? `${extensionPrefix}${rawLanguage}` : ''
       const scopeName = readString(rawGrammar.scopeName)
       const grammarPath = readString(rawGrammar.path)
       if (!language || !scopeName || !grammarPath) return []
-      if (!languageIds.has(rawLanguage)) {
-        languageIds.add(rawLanguage)
-        languages.push({
-          id: rawLanguage,
-          extensions: [],
-          aliases: [rawLanguage],
-          keywords: []
-        })
-      }
       return [{ id: `grammar-${index}`, language, scopeName, path: grammarPath }]
     })
 
@@ -418,9 +449,8 @@ export class OpenVsxService {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
       throw error
     }
-    const prefix = `${id}-`
     const rootRealPath = await fs.realpath(root)
-    for (const entry of entries.filter((name) => name.startsWith(prefix))) {
+    for (const entry of entries.filter((name) => matchesInstalledFolder(name, id))) {
       const directory = path.join(root, entry)
       const realDirectory = await fs.realpath(directory)
       if (path.dirname(realDirectory) !== rootRealPath || realDirectory !== directory) {
@@ -437,7 +467,7 @@ export class OpenVsxService {
     if (!grammarPath) throw new Error('Chemin de grammaire invalide.')
     const { root } = this.roots
     const entries = await fs.readdir(root)
-    const directoryName = entries.find((entry) => entry.startsWith(`${id}-`))
+    const directoryName = entries.find((entry) => matchesInstalledFolder(entry, id))
     if (!directoryName) throw new Error('Extension Open VSX non installée.')
 
     const directory = path.resolve(root, directoryName)
@@ -511,7 +541,7 @@ export class OpenVsxService {
     const { root } = this.roots
     if (!OPEN_VSX_ID_PATTERN.test(id)) throw new Error('Identifiant Open VSX invalide.')
     const entries = await fs.readdir(root)
-    const directoryName = entries.find((entry) => entry.startsWith(`${id}-`))
+    const directoryName = entries.find((entry) => matchesInstalledFolder(entry, id))
     if (!directoryName) throw new Error('Extension Open VSX non installée.')
     const directory = path.join(root, directoryName)
     const rootRealPath = await fs.realpath(root)

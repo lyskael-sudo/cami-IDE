@@ -28,6 +28,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
+import goleIcon from '../../../assets/icons/gole.png'
 import type { SearchMatch, SearchResponse } from '../../preload'
 import type { InstalledExtension } from '../../extensions'
 import {
@@ -45,11 +46,13 @@ import { OutlinePanel } from './OutlinePanel'
 import { TaskPanel } from './TaskPanel'
 import { AVAILABLE_THEMES } from './editorThemes'
 import { extensionThemeId, registerExtensionContributions } from '../extensionsRuntime'
+import { LanguageIcon } from './LanguageIcon'
 
 interface ActivityItem {
   id: SidebarView
   label: string
   icon: typeof Files
+  imageSrc?: string
 }
 
 const PRIMARY_ACTIVITIES: ActivityItem[] = [
@@ -59,7 +62,7 @@ const PRIMARY_ACTIVITIES: ActivityItem[] = [
   { id: 'debug', label: 'Exécution et débogage', icon: Bug },
   { id: 'tasks', label: 'Tâches', icon: ListChecks },
   { id: 'outline', label: 'Plan du fichier', icon: ListTree },
-  { id: 'gole', label: 'Gole', icon: Bot },
+  { id: 'gole', label: 'Gole', icon: Bot, imageSrc: goleIcon },
   { id: 'extensions', label: 'Extensions', icon: Puzzle }
 ]
 
@@ -84,7 +87,11 @@ function ActivityButton({
       aria-pressed={isActive}
       onClick={onClick}
     >
-      <Icon size={20} strokeWidth={1.7} />
+      {item.imageSrc ? (
+        <img src={item.imageSrc} alt="" className="activity-gole-icon" aria-hidden="true" />
+      ) : (
+        <Icon size={20} strokeWidth={1.7} />
+      )}
       <span className="activity-indicator" aria-hidden="true" />
     </button>
   )
@@ -453,6 +460,7 @@ function SearchPanel(): React.JSX.Element {
         {groups.map((group) => (
           <div className="search-group" key={group.path}>
             <div className="search-file-header" title={group.path}>
+              <LanguageIcon filePath={group.path} size={14} />
               <span className="search-file-name">{group.relativePath}</span>
               <span className="search-file-count">{group.matches.length}</span>
             </div>
@@ -556,12 +564,14 @@ function SettingToggle({
 }
 
 // Rend le composant SettingsPanel avec son interface et ses interactions.
-function SettingsPanel(): React.JSX.Element {
+export function SettingsPanel(): React.JSX.Element {
   const settings = useEditorStore((state) => state.settings)
   const updateSettings = useEditorStore((state) => state.updateSettings)
   const resetSettings = useEditorStore((state) => state.resetSettings)
+  const setSidebarView = useEditorStore((state) => state.setSidebarView)
   const [extensions, setExtensions] = useState<InstalledExtension[]>([])
   const [extensionError, setExtensionError] = useState<string | null>(null)
+  const [activeSection, setActiveSection] = useState('general')
 
   useEffect(() => {
     let active = true
@@ -606,10 +616,55 @@ function SettingsPanel(): React.JSX.Element {
     updateSettings({ [key]: value } as Partial<EditorSettings>)
   }
 
+  const sections = [
+    { id: 'general', label: 'Général' },
+    { id: 'editor', label: 'Éditeur' },
+    { id: 'terminal', label: 'Terminal' },
+    { id: 'themes', label: 'Thèmes' },
+    { id: 'gole', label: 'Gole' },
+    { id: 'extensions', label: 'Extensions' }
+  ]
+
   return (
-    <section className="sidebar-view" aria-label="Paramètres">
-      <SidebarHeader title="Paramètres" />
-      <div className="sidebar-scroll settings-panel">
+    <section className="settings-page" aria-label="Paramètres">
+      <div className="settings-page-inner">
+        <header className="settings-page-heading">
+          <h1>Paramètres</h1>
+          <p>Personnalisez votre environnement de développement.</p>
+        </header>
+        <div className="settings-page-layout">
+          <nav className="settings-page-nav" aria-label="Sections des paramètres">
+            {sections.map((section) => (
+              <button
+                type="button"
+                key={section.id}
+                className={activeSection === section.id ? 'is-active' : ''}
+                aria-current={activeSection === section.id ? 'location' : undefined}
+                onClick={() => {
+                  setActiveSection(section.id)
+                  document.getElementById(`settings-${section.id}`)?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                  })
+                }}
+              >
+                {section.label}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-page-content sidebar-scroll">
+            <section id="settings-general" className="settings-section">
+              <div className="settings-section-title">Général</div>
+              <p className="settings-description">
+                Les préférences sont enregistrées localement sur cet appareil et appliquées immédiatement.
+              </p>
+            </section>
+
+            <section id="settings-themes" className="settings-section">
+              <div className="settings-section-title">
+                <Settings size={13} strokeWidth={1.8} />
+                Thèmes
+              </div>
         <div className="theme-card">
           <span className="theme-preview" aria-hidden="true">
             <span className="theme-preview-sidebar" />
@@ -643,8 +698,9 @@ function SettingsPanel(): React.JSX.Element {
             Impossible de charger les extensions : {extensionError}
           </div>
         ) : null}
+            </section>
 
-        <div className="settings-section">
+        <section id="settings-editor" className="settings-section">
           <div className="settings-section-title">
             <Type size={13} strokeWidth={1.8} />
             Éditeur
@@ -751,9 +807,9 @@ function SettingsPanel(): React.JSX.Element {
               changeSetting('stickyScroll', checked)
             }}
           />
-        </div>
+        </section>
 
-        <div className="settings-section">
+        <section id="settings-terminal" className="settings-section">
           <div className="settings-section-title">
             <WrapText size={13} strokeWidth={1.8} />
             Terminal
@@ -773,7 +829,41 @@ function SettingsPanel(): React.JSX.Element {
               }}
             />
           </div>
-        </div>
+        </section>
+
+        <section id="settings-gole" className="settings-section">
+          <div className="settings-section-title">
+            <Bot size={13} strokeWidth={1.8} />
+            Gole
+          </div>
+          <p className="settings-description">
+            Configurez le fournisseur et les outils de Gole dans son panneau dédié.
+          </p>
+          <button
+            type="button"
+            className="settings-related-action"
+            onClick={() => setSidebarView('gole')}
+          >
+            Ouvrir Gole
+          </button>
+        </section>
+
+        <section id="settings-extensions" className="settings-section">
+          <div className="settings-section-title">
+            <Puzzle size={13} strokeWidth={1.8} />
+            Extensions
+          </div>
+          <p className="settings-description">
+            Parcourez les extensions déclaratives compatibles et gérez leurs thèmes et langages.
+          </p>
+          <button
+            type="button"
+            className="settings-related-action"
+            onClick={() => setSidebarView('extensions')}
+          >
+            Gérer les extensions
+          </button>
+        </section>
 
         <button
           type="button"
@@ -787,6 +877,8 @@ function SettingsPanel(): React.JSX.Element {
         <p className="settings-footnote">
           Les préférences sont enregistrées localement sur cet appareil.
         </p>
+      </div>
+        </div>
       </div>
     </section>
   )
@@ -840,31 +932,28 @@ export function Sidebar(): React.JSX.Element {
             item={{ id: 'settings', label: 'Paramètres', icon: Settings }}
             isActive={view === 'settings'}
             onClick={() => {
-              if (sidebarOpen && view === 'settings') {
-                toggleSidebar()
-                return
-              }
               setView('settings')
             }}
           />
         </div>
       </nav>
 
-      <aside className="sidebar" aria-label="Barre latérale">
-        {view === 'explorer' ? <ExplorerPanel /> : null}
-        {view === 'search' ? <SearchPanel /> : null}
-        {view === 'git' ? <GitPanel /> : null}
-        {view === 'debug' ? <DebugPanel /> : null}
-        {view === 'tasks' ? <TaskPanel /> : null}
-        {view === 'outline' ? <OutlinePanel /> : null}
-        {view === 'extensions' ? <ExtensionsPanel /> : null}
-        {hasOpenedGole ? (
-          <div className={`gole-chat-view${view === 'gole' ? '' : ' is-hidden'}`}>
-            <GoleChatPanel />
-          </div>
-        ) : null}
-        {view === 'settings' ? <SettingsPanel /> : null}
-      </aside>
+      {view !== 'settings' ? (
+        <aside className="sidebar" aria-label="Barre latérale">
+          {view === 'explorer' ? <ExplorerPanel /> : null}
+          {view === 'search' ? <SearchPanel /> : null}
+          {view === 'git' ? <GitPanel /> : null}
+          {view === 'debug' ? <DebugPanel /> : null}
+          {view === 'tasks' ? <TaskPanel /> : null}
+          {view === 'outline' ? <OutlinePanel /> : null}
+          {view === 'extensions' ? <ExtensionsPanel /> : null}
+          {hasOpenedGole ? (
+            <div className={`gole-chat-view${view === 'gole' ? '' : ' is-hidden'}`}>
+              <GoleChatPanel />
+            </div>
+          ) : null}
+        </aside>
+      ) : null}
     </>
   )
 }

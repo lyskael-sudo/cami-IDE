@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Bot,
   Bug,
   Code2,
   Columns2,
@@ -14,6 +15,7 @@ import {
   ListTree,
   LoaderCircle,
   PanelBottom,
+  Palette,
   Play,
   Puzzle,
   RefreshCw,
@@ -45,6 +47,7 @@ import { useTaskStore } from '../store/taskStore'
 import { LanguageIcon } from './LanguageIcon'
 import { formatShortcut } from './shortcutLabels'
 import { runExtensionAction } from '../extensionsRuntime'
+import { AVAILABLE_THEMES } from './editorThemes'
 
 interface CommandItem {
   id: string
@@ -137,6 +140,7 @@ export function CommandPalette(): React.JSX.Element | null {
   const closePalette = useEditorStore((state) => state.closeCommandPalette)
   const openPalette = useEditorStore((state) => state.openCommandPalette)
   const workspace = useEditorStore((state) => state.workspace)
+  const currentTheme = useEditorStore((state) => state.settings.theme)
   const isWorkspaceTrusted = useEditorStore(
     (state) =>
       state.workspaceTrust?.workspacePath === state.workspace?.path &&
@@ -353,7 +357,9 @@ export function CommandPalette(): React.JSX.Element | null {
           getState().toggleSidebar()
         })
       },
-      {
+      workspace && !isWorkspaceTrusted
+        ? null
+        : {
         id: 'toggle-terminal',
         label: 'Terminal intégré',
         detail: 'Affichage',
@@ -362,7 +368,7 @@ export function CommandPalette(): React.JSX.Element | null {
         run: closeThen(() => {
           getState().toggleTerminal()
         })
-      },
+        },
       {
         id: 'show-problems',
         label: 'Afficher les problèmes',
@@ -406,9 +412,22 @@ export function CommandPalette(): React.JSX.Element | null {
         id: 'show-settings',
         label: 'Ouvrir les paramètres',
         detail: 'Affichage',
+        shortcut: 'Ctrl+U',
         icon: Settings,
         run: closeThen(() => {
           getState().setSidebarView('settings')
+        })
+      },
+      {
+        id: 'cycle-theme',
+        label: 'Changer de thème',
+        detail: `Apparence · ${AVAILABLE_THEMES.find((theme) => theme.id === currentTheme)?.label ?? 'Thème personnalisé'}`,
+        icon: Palette,
+        run: closeThen(() => {
+          const currentIndex = AVAILABLE_THEMES.findIndex((theme) => theme.id === getState().settings.theme)
+          getState().updateSettings({
+            theme: AVAILABLE_THEMES[(currentIndex + 1) % AVAILABLE_THEMES.length]!.id
+          })
         })
       },
       {
@@ -420,6 +439,17 @@ export function CommandPalette(): React.JSX.Element | null {
           getState().setSidebarView('extensions')
         })
       },
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'show-gole',
+            label: 'Ouvrir Gole',
+            detail: 'Assistant · workspace approuvé',
+            icon: Bot,
+            run: closeThen(() => {
+              getState().setSidebarView('gole')
+            })
+          }
+        : null,
       {
         id: 'refresh-explorer',
         label: 'Actualiser l’explorateur',
@@ -449,27 +479,31 @@ export function CommandPalette(): React.JSX.Element | null {
           void getState().refreshGitStatus()
         })
       },
-      {
-        id: 'show-debug',
-        label: 'Afficher Exécution et débogage',
-        detail: 'Débogage',
-        shortcut: 'Ctrl+Shift+D',
-        icon: Bug,
-        run: closeThen(() => {
-          getState().setSidebarView('debug')
-          void useDebugStore.getState().loadConfigurations()
-        })
-      },
-      {
-        id: 'show-tasks',
-        label: 'Afficher les tâches',
-        detail: 'Tâches',
-        icon: ListChecks,
-        run: closeThen(() => {
-          getState().setSidebarView('tasks')
-          void useTaskStore.getState().loadTasks()
-        })
-      },
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'show-debug',
+            label: 'Afficher Exécution et débogage',
+            detail: 'Débogage',
+            shortcut: 'Ctrl+Shift+D',
+            icon: Bug,
+            run: closeThen(() => {
+              getState().setSidebarView('debug')
+              void useDebugStore.getState().loadConfigurations()
+            })
+          }
+        : null,
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'show-tasks',
+            label: 'Afficher les tâches',
+            detail: 'Tâches',
+            icon: ListChecks,
+            run: closeThen(() => {
+              getState().setSidebarView('tasks')
+              void useTaskStore.getState().loadTasks()
+            })
+          }
+        : null,
       workspace && isWorkspaceTrusted
         ? {
             id: 'initialize-compiled-workspace-tasks',
@@ -519,7 +553,9 @@ export function CommandPalette(): React.JSX.Element | null {
           getState().setSidebarView('outline')
         })
       },
-      {
+      workspace && !isWorkspaceTrusted
+        ? null
+        : {
         id: 'show-debug-console',
         label: 'Afficher la console de débogage',
         detail: 'Débogage',
@@ -528,7 +564,7 @@ export function CommandPalette(): React.JSX.Element | null {
         run: closeThen(() => {
           getState().showPanel('debug')
         })
-      },
+        },
       {
         id: 'show-web-preview',
         label: 'Afficher l’aperçu Web',
@@ -565,65 +601,71 @@ export function CommandPalette(): React.JSX.Element | null {
           setSelectedIndex(0)
         }
       },
-      {
-        id: 'run-task-palette',
-        label: 'Exécuter une tâche…',
-        detail: 'Tâches',
-        shortcut: 'Ctrl+Shift+B',
-        icon: ListChecks,
-// Implémente la logique de run.
-        run: () => {
-          openPalette('tasks')
-          setQuery('')
-          setSelectedIndex(0)
-        }
-      },
-      {
-        id: 'debug-palette',
-        label: 'Démarrer le débogage…',
-        detail: 'Débogage',
-        shortcut: 'F5',
-        icon: Play,
-// Implémente la logique de run.
-        run: () => {
-          closePalette()
-          void useDebugStore
-            .getState()
-            .loadConfigurations()
-            .then(() => {
-              useEditorStore.getState().openCommandPalette('debug')
-            })
-        }
-      },
-      {
-        id: 'debug-stop',
-        label: 'Arrêter le débogage',
-        detail: 'Débogage',
-        shortcut: 'Shift+F5',
-        icon: Bug,
-        run: closeThen(() => {
-          void useDebugStore.getState().stop()
-        })
-      },
-      {
-        id: 'toggle-breakpoint',
-        label: 'Activer ou désactiver un point d’arrêt',
-        detail: 'Débogage',
-        shortcut: 'F9',
-        icon: Bug,
-        run: closeThen(() => {
-          const state = getState()
-          const filePath =
-            state.splitOpen && state.activePane === 'secondary'
-              ? state.secondaryFilePath
-              : state.activeFilePath
-          if (filePath) {
-            useDebugStore
-              .getState()
-              .toggleBreakpoint(filePath, state.cursor.line, state.cursor.column)
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'run-task-palette',
+            label: 'Exécuter une tâche…',
+            detail: 'Tâches',
+            shortcut: 'Ctrl+Shift+B',
+            icon: ListChecks,
+            run: () => {
+              openPalette('tasks')
+              setQuery('')
+              setSelectedIndex(0)
+            }
           }
-        })
-      },
+        : null,
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'debug-palette',
+            label: 'Démarrer le débogage…',
+            detail: 'Débogage',
+            shortcut: 'F5',
+            icon: Play,
+            run: () => {
+              closePalette()
+              void useDebugStore
+                .getState()
+                .loadConfigurations()
+                .then(() => {
+                  useEditorStore.getState().openCommandPalette('debug')
+                })
+            }
+          }
+        : null,
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'debug-stop',
+            label: 'Arrêter le débogage',
+            detail: 'Débogage',
+            shortcut: 'Shift+F5',
+            icon: Bug,
+            run: closeThen(() => {
+              void useDebugStore.getState().stop()
+            })
+          }
+        : null,
+      workspace && isWorkspaceTrusted
+        ? {
+            id: 'toggle-breakpoint',
+            label: 'Activer ou désactiver un point d’arrêt',
+            detail: 'Débogage',
+            shortcut: 'F9',
+            icon: Bug,
+            run: closeThen(() => {
+              const state = getState()
+              const filePath =
+                state.splitOpen && state.activePane === 'secondary'
+                  ? state.secondaryFilePath
+                  : state.activeFilePath
+              if (filePath) {
+                useDebugStore
+                  .getState()
+                  .toggleBreakpoint(filePath, state.cursor.line, state.cursor.column)
+              }
+            })
+          }
+        : null,
       {
         id: 'format-document',
         label: 'Formater le document',
@@ -675,6 +717,7 @@ export function CommandPalette(): React.JSX.Element | null {
     panelOpen,
     splitOpen,
     store,
+    currentTheme,
     workspace
   ])
 
@@ -728,6 +771,7 @@ export function CommandPalette(): React.JSX.Element | null {
     }
 
     if (mode === 'tasks') {
+      if (!workspace || !isWorkspaceTrusted) return []
       return taskDefinitions.map((task) => ({
         id: `task:${task.id}`,
         label: task.label,
@@ -742,6 +786,7 @@ export function CommandPalette(): React.JSX.Element | null {
     }
 
     if (mode === 'debug') {
+      if (!workspace || !isWorkspaceTrusted) return []
       return debugConfigurations.map((configuration) => ({
         id: `debug:${configuration.id}`,
         label: configuration.name,
@@ -763,6 +808,7 @@ export function CommandPalette(): React.JSX.Element | null {
     mode,
     symbolEntries,
     taskDefinitions,
+    isWorkspaceTrusted,
     workspace,
     workspaceSymbolEntries
   ])
@@ -822,6 +868,13 @@ export function CommandPalette(): React.JSX.Element | null {
       return
     }
 
+    if (workspace && !isWorkspaceTrusted) {
+      setSymbolEntries([])
+      setSymbolsError('Les services de langage sont désactivés pour ce workspace non approuvé.')
+      setSymbolsLoading(false)
+      return
+    }
+
     const activePath = useEditorStore.getState().activeFilePath
     if (!activePath) {
       setSymbolEntries([])
@@ -862,7 +915,7 @@ export function CommandPalette(): React.JSX.Element | null {
     return () => {
       cancelled = true
     }
-  }, [isOpen, mode])
+  }, [isOpen, isWorkspaceTrusted, mode, workspace])
 
   useEffect(() => {
     if (!isOpen || mode !== 'workspace-symbols') {
@@ -872,6 +925,13 @@ export function CommandPalette(): React.JSX.Element | null {
     if (!workspace) {
       setWorkspaceSymbolEntries([])
       setSymbolsError('Ouvrez un dossier pour rechercher ses symboles.')
+      setWorkspaceSymbolsLoading(false)
+      return
+    }
+
+    if (!isWorkspaceTrusted) {
+      setWorkspaceSymbolEntries([])
+      setSymbolsError('Les services de langage sont désactivés pour ce workspace non approuvé.')
       setWorkspaceSymbolsLoading(false)
       return
     }
@@ -914,19 +974,19 @@ export function CommandPalette(): React.JSX.Element | null {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [isOpen, mode, query, workspace])
+  }, [isOpen, isWorkspaceTrusted, mode, query, workspace])
 
   useEffect(() => {
-    if (isOpen && mode === 'tasks') {
+    if (isOpen && mode === 'tasks' && isWorkspaceTrusted) {
       void loadTasks()
     }
-  }, [isOpen, loadTasks, mode])
+  }, [isOpen, isWorkspaceTrusted, loadTasks, mode])
 
   useEffect(() => {
-    if (isOpen && mode === 'debug') {
+    if (isOpen && mode === 'debug' && isWorkspaceTrusted) {
       void loadDebugConfigurations()
     }
-  }, [isOpen, loadDebugConfigurations, mode])
+  }, [isOpen, isWorkspaceTrusted, loadDebugConfigurations, mode])
 
   useEffect(() => {
     setSelectedIndex((current) => {

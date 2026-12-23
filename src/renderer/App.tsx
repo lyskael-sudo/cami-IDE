@@ -7,8 +7,7 @@ import { useLanguageStore } from './store/languageStore'
 import { installTaskEventBridge, useTaskStore } from './store/taskStore'
 import { FileDialog } from './components/FileDialog'
 import { EditorWelcome } from './components/EditorWelcome'
-import { SettingsPanel } from './components/SettingsPanel'
-import { Sidebar } from './components/Sidebar'
+import { SettingsPanel as SettingsPage, Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TabBar } from './components/TabBar'
 import { TitleBar } from './components/TitleBar'
@@ -49,6 +48,15 @@ function parentDirectoryOf(filePath: string): string {
   return separatorIndex > 0 ? filePath.slice(0, separatorIndex) : filePath
 }
 
+function isCurrentWorkspaceTrusted(): boolean {
+  const { workspace, workspaceTrust } = useEditorStore.getState()
+  return Boolean(
+    workspace &&
+      workspaceTrust?.workspacePath === workspace.path &&
+      workspaceTrust.decision === 'trusted'
+  )
+}
+
 // Implémente la logique de begin new entry.
 function beginNewEntry(kind: 'file' | 'folder'): void {
   const store = useEditorStore.getState()
@@ -73,6 +81,16 @@ function beginNewEntry(kind: 'file' | 'folder'): void {
 
 // Démarre or continue debug.
 function startOrContinueDebug(): void {
+  const workspace = useEditorStore.getState()
+  if (
+    !workspace.workspace ||
+    workspace.workspaceTrust?.workspacePath !== workspace.workspace.path ||
+    workspace.workspaceTrust.decision !== 'trusted'
+  ) {
+    workspace.appendOutput('warning', 'Le débogage nécessite un workspace approuvé.')
+    workspace.showPanel('output')
+    return
+  }
   const debug = useDebugStore.getState()
   if (debug.state === 'paused') {
     void debug.continue()
@@ -167,10 +185,10 @@ export function App(): React.JSX.Element {
   )
   const panelOpen = useEditorStore((state) => state.panelOpen)
   const sidebarOpen = useEditorStore((state) => state.sidebarOpen)
+  const sidebarView = useEditorStore((state) => state.sidebarView)
   const sidebarWidth = useEditorStore((state) => state.sidebarWidth)
   const panelHeight = useEditorStore((state) => state.panelHeight)
   const commandPaletteOpen = useEditorStore((state) => state.commandPaletteOpen)
-  const settingsPanelOpen = useEditorStore((state) => state.settingsPanelOpen)
   const gitDiff = useEditorStore((state) => state.gitDiff)
   const gitDiffLoading = useEditorStore((state) => state.gitDiffLoading)
   const activeFilePath = useEditorStore((state) => state.activeFilePath)
@@ -342,14 +360,41 @@ export function App(): React.JSX.Element {
           void store.refreshGitStatus()
           break
         case 'show-debug':
+          if (
+            !store.workspace ||
+            store.workspaceTrust?.workspacePath !== store.workspace.path ||
+            store.workspaceTrust.decision !== 'trusted'
+          ) {
+            store.appendOutput('warning', 'Le débogage nécessite un workspace approuvé.')
+            store.showPanel('output')
+            break
+          }
           store.setSidebarView('debug')
           void useDebugStore.getState().loadConfigurations()
           break
         case 'show-tasks':
+          if (
+            !store.workspace ||
+            store.workspaceTrust?.workspacePath !== store.workspace.path ||
+            store.workspaceTrust.decision !== 'trusted'
+          ) {
+            store.appendOutput('warning', 'Les tâches nécessitent un workspace approuvé.')
+            store.showPanel('output')
+            break
+          }
           store.setSidebarView('tasks')
           void useTaskStore.getState().loadTasks()
           break
         case 'show-debug-console':
+          if (
+            !store.workspace ||
+            store.workspaceTrust?.workspacePath !== store.workspace.path ||
+            store.workspaceTrust.decision !== 'trusted'
+          ) {
+            store.appendOutput('warning', 'La console de débogage nécessite un workspace approuvé.')
+            store.showPanel('output')
+            break
+          }
           store.showPanel('debug')
           break
         case 'show-web-preview':
@@ -365,6 +410,15 @@ export function App(): React.JSX.Element {
           store.openCommandPalette('workspace-symbols')
           break
         case 'run-task':
+          if (
+            !store.workspace ||
+            store.workspaceTrust?.workspacePath !== store.workspace.path ||
+            store.workspaceTrust.decision !== 'trusted'
+          ) {
+            store.appendOutput('warning', 'Les tâches nécessitent un workspace approuvé.')
+            store.showPanel('output')
+            break
+          }
           store.setSidebarView('tasks')
           void useTaskStore.getState().loadTasks()
           store.openCommandPalette('tasks')
@@ -376,12 +430,15 @@ export function App(): React.JSX.Element {
           void useDebugStore.getState().stop()
           break
         case 'debug-step-over':
+          if (!isCurrentWorkspaceTrusted()) break
           void useDebugStore.getState().next()
           break
         case 'debug-step-into':
+          if (!isCurrentWorkspaceTrusted()) break
           void useDebugStore.getState().stepIn()
           break
         case 'debug-step-out':
+          if (!isCurrentWorkspaceTrusted()) break
           void useDebugStore.getState().stepOut()
           break
         case 'debug-toggle-breakpoint':
@@ -586,10 +643,12 @@ export function App(): React.JSX.Element {
   return (
     <>
       <div
-        className={`app-shell${sidebarOpen ? '' : ' is-sidebar-hidden'}`}
+        className={`app-shell${sidebarOpen ? '' : ' is-sidebar-hidden'}${
+          sidebarView === 'settings' ? ' is-settings-page' : ''
+        }`}
         style={
           {
-            '--sidebar-visible-width': `${sidebarOpen ? sidebarWidth : 0}px`,
+            '--sidebar-visible-width': `${sidebarOpen && sidebarView !== 'settings' ? sidebarWidth : 0}px`,
             '--terminal-height': `${panelHeight}px`
           } as CSSProperties
         }
@@ -642,20 +701,22 @@ export function App(): React.JSX.Element {
               </button>
             </div>
           ) : null}
-          {openPathsSignature || splitOpen ? (
-            <Suspense fallback={<div className="editor-area" aria-busy="true" />}>
-              <Editor />
-            </Suspense>
-          ) : (
-            <div className="editor-area">
-              <section className="editor-pane" aria-label="Groupe d’éditeurs principal">
-                <TabBar pane="primary" />
-                <div className="editor-shell">
-                  <EditorWelcome />
-                </div>
-              </section>
-            </div>
-          )}
+          {sidebarView === 'settings' ? (
+            <SettingsPage />
+          ) : openPathsSignature || splitOpen ? (
+              <Suspense fallback={<div className="editor-area" aria-busy="true" />}>
+                <Editor />
+              </Suspense>
+            ) : (
+              <div className="editor-area">
+                <section className="editor-pane" aria-label="Groupe d’éditeurs principal">
+                  <TabBar pane="primary" />
+                  <div className="editor-shell">
+                    <EditorWelcome />
+                  </div>
+                </section>
+              </div>
+            )}
           {hasOpenedPanel ? (
             <Suspense fallback={null}>
               {panelOpen ? (
@@ -698,11 +759,6 @@ export function App(): React.JSX.Element {
       {commandPaletteOpen ? (
         <Suspense fallback={null}>
           <CommandPalette />
-        </Suspense>
-      ) : null}
-      {settingsPanelOpen ? (
-        <Suspense fallback={null}>
-          <SettingsPanel />
         </Suspense>
       ) : null}
       <FileDialog />

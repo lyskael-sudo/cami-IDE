@@ -15,6 +15,8 @@ import path from 'node:path'
 import type { IPty } from 'node-pty'
 import { isMenuCommand } from '../menuCommands'
 import { GoleChatManager } from './goleChat'
+import { registerGoleExtendedHandlers } from './goleIpcHandlers'
+import { DEFAULT_GOLE_CODE_AGENT, DEFAULT_GOLE_OPENAI, isCodeProvider } from '../goleTypes'
 import { ExtensionManager } from './extensions'
 import { OpenVsxService } from './openVsxService'
 import {
@@ -1190,7 +1192,8 @@ const GOLE_AI_PROVIDERS: readonly GoleAIProvider[] = [
   'deepseek',
   'gemini',
   'openai-compatible',
-  'openrouter'
+  'openrouter',
+  'openai'
 ]
 const DEFAULT_GOLE_OPENAI_COMPATIBLE = {
   baseUrl: 'http://localhost:11434/v1',
@@ -1233,10 +1236,15 @@ function isGolePreferences(value: unknown): value is GolePreferences {
     return false
   }
   if (
+    (preferences.mode !== undefined &&
+      preferences.mode !== 'code' &&
+      preferences.mode !== 'browser') ||
     (preferences.openaiCompatible !== undefined &&
       !isValidGoleApiPreferences(preferences.openaiCompatible)) ||
     (preferences.openrouter !== undefined &&
-      !isValidGoleApiPreferences(preferences.openrouter))
+      !isValidGoleApiPreferences(preferences.openrouter)) ||
+    (preferences.openai !== undefined &&
+      !isValidGoleApiPreferences(preferences.openai))
   ) {
     return false
   }
@@ -1256,10 +1264,13 @@ async function getGolePreferences(): Promise<GolePreferences> {
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return {
+        mode: 'code',
         browser: 'cami-browser',
-        ai: 'deepseek',
+        ai: 'openai-compatible',
         openaiCompatible: { ...DEFAULT_GOLE_OPENAI_COMPATIBLE },
-        openrouter: { ...DEFAULT_GOLE_OPENROUTER }
+        openrouter: { ...DEFAULT_GOLE_OPENROUTER },
+        openai: { ...DEFAULT_GOLE_OPENAI },
+        codeAgent: { ...DEFAULT_GOLE_CODE_AGENT }
       }
     }
     throw error
@@ -1279,6 +1290,15 @@ async function getGolePreferences(): Promise<GolePreferences> {
   }
   if (!preferences.openrouter) {
     preferences.openrouter = { ...DEFAULT_GOLE_OPENROUTER }
+  }
+  if (!preferences.openai) {
+    preferences.openai = { ...DEFAULT_GOLE_OPENAI }
+  }
+  if (!preferences.codeAgent) {
+    preferences.codeAgent = { ...DEFAULT_GOLE_CODE_AGENT }
+  }
+  if (!preferences.mode) {
+    preferences.mode = isCodeProvider(preferences.ai) ? 'code' : 'browser'
   }
   return preferences
 }
@@ -2476,6 +2496,13 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
     return saveGolePreferences(preferences)
   })
 
+  registerGoleExtendedHandlers({
+    registerHandler,
+    assertTrustedSender,
+    requireTrustedWorkspace,
+    resolveExistingWorkspaceFile: parseExistingWorkspaceFilePath
+  })
+
   registerHandler('gole-chat:send', async (event, text, preferences) => {
     const window = assertTrustedSender(event)
     requireTrustedWorkspace()
@@ -2483,7 +2510,11 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
       throw new Error('Sélection de navigateur ou de fournisseur IA Gole invalide.')
     }
     const workspace = requireWorkspace()
-    const setup = await getGoleSetup(preferences.browser)
+    const effectiveMode =
+      preferences.mode ?? (isCodeProvider(preferences.ai) ? 'code' : 'browser')
+    const setup = await getGoleSetup(
+      effectiveMode === 'browser' ? preferences.browser : 'chromium'
+    )
     const bridgePath = path.join(path.dirname(setup.entry), 'camiBridge.js')
     try {
       await fs.access(bridgePath)
@@ -2498,10 +2529,13 @@ export function registerIpcHandlers(windowGetter: WindowGetter): () => void {
       window,
       workspace,
       bridgePath,
-      setup.binary,
+      effectiveMode === 'browser' ? setup.binary : null,
       setup.goleHome,
-      preferences,
-      () => preferences.browser === 'cami-browser' ? getCompanionLayout(window) : null,
+      { ...preferences, mode: effectiveMode },
+      () =>
+        effectiveMode === 'browser' && preferences.browser === 'cami-browser'
+          ? getCompanionLayout(window)
+          : null,
       text
     )
   })

@@ -1,4 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  AlignJustify,
+  Bug,
+  CircleHelp,
+  CircleStop,
+  Clipboard,
+  Code2,
+  Columns2,
+  Copy,
+  File,
+  FilePlus2,
+  Files,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  Globe2,
+  ListChecks,
+  ListTree,
+  MoveLeft,
+  MoveRight,
+  PanelLeft,
+  Pencil,
+  Play,
+  Redo2,
+  Save,
+  SaveAll,
+  Scissors,
+  Search,
+  Settings,
+  ScrollText,
+  Terminal,
+  Undo2,
+  type LucideIcon
+} from 'lucide-react'
 import type { MenuCommand } from '../../menuCommands'
 import { useEditorStore } from '../store/editorStore'
 import { formatShortcut } from './shortcutLabels'
@@ -11,12 +46,14 @@ interface AppMenuItem {
 
 interface AppMenuGroup {
   label: string
+  icon: LucideIcon
   items: (AppMenuItem | null)[]
 }
 
 const menuGroups: AppMenuGroup[] = [
   {
     label: 'Fichier',
+    icon: File,
     items: [
       { label: 'Ouvrir rapidement un fichier…', command: 'quick-open', shortcut: 'Ctrl+P' },
       { label: 'Ouvrir un dossier…', command: 'open-workspace', shortcut: 'Ctrl+O' },
@@ -35,6 +72,7 @@ const menuGroups: AppMenuGroup[] = [
   },
   {
     label: 'Édition',
+    icon: Pencil,
     items: [
       { label: 'Annuler', command: 'editor-undo', shortcut: 'Ctrl+Z' },
       { label: 'Rétablir', command: 'editor-redo', shortcut: 'Ctrl+Shift+Z' },
@@ -49,6 +87,7 @@ const menuGroups: AppMenuGroup[] = [
   },
   {
     label: 'Sélection',
+    icon: AlignJustify,
     items: [
       { label: 'Dupliquer la ligne vers le bas', command: 'cursor-line-down-select', shortcut: 'Alt+Shift+Down' },
       { label: 'Dupliquer la ligne vers le haut', command: 'cursor-line-up-select', shortcut: 'Alt+Shift+Up' },
@@ -66,6 +105,7 @@ const menuGroups: AppMenuGroup[] = [
   },
   {
     label: 'Accéder',
+    icon: Search,
     items: [
       { label: 'Ouvrir un fichier…', command: 'quick-open', shortcut: 'Ctrl+P' },
       { label: 'Ouvrir un fichier dans l’autre volet…', command: 'quick-open-side' },
@@ -84,6 +124,7 @@ const menuGroups: AppMenuGroup[] = [
   },
   {
     label: 'Affichage',
+    icon: Files,
     items: [
       { label: 'Palette de commandes…', command: 'command-palette', shortcut: 'Ctrl+Shift+P' },
       { label: 'Rechercher dans le dossier', command: 'focus-search', shortcut: 'Ctrl+Shift+F' },
@@ -106,6 +147,7 @@ const menuGroups: AppMenuGroup[] = [
   },
   {
     label: 'Exécuter',
+    icon: Play,
     items: [
       { label: 'Démarrer ou continuer', command: 'debug-start-or-continue', shortcut: 'F5' },
       { label: 'Arrêter le débogage', command: 'debug-stop', shortcut: 'Shift+F5' },
@@ -120,15 +162,79 @@ const menuGroups: AppMenuGroup[] = [
   },
   {
     label: 'Terminal',
+    icon: Terminal,
     items: [
       { label: 'Afficher/masquer le terminal', command: 'toggle-terminal', shortcut: 'Ctrl+`' }
     ]
   },
   {
     label: 'Aide',
+    icon: CircleHelp,
     items: [{ label: 'À propos de Cami', command: 'show-about' }]
   }
 ]
+
+const COMMAND_ICONS: Partial<Record<MenuCommand, LucideIcon>> = {
+  'open-workspace': FolderOpen,
+  'quick-open': Search,
+  'quick-open-side': Columns2,
+  'new-file': FilePlus2,
+  'new-folder': FolderPlus,
+  'save-active': Save,
+  'save-all': SaveAll,
+  'close-active-tab': File,
+  'close-all-tabs': Files,
+  'show-settings': Settings,
+  'editor-undo': Undo2,
+  'editor-redo': Redo2,
+  'editor-cut': Scissors,
+  'editor-copy': Copy,
+  'editor-paste': Clipboard,
+  'editor-select-all': AlignJustify,
+  'format-document': Code2,
+  'cursor-line-down-select': MoveRight,
+  'cursor-line-up-select': MoveLeft,
+  'add-cursor-above': MoveLeft,
+  'add-cursor-below': MoveRight,
+  'select-all-occurrences': AlignJustify,
+  'select-next-occurrence': Search,
+  'select-line': AlignJustify,
+  'expand-selection': MoveRight,
+  'shrink-selection': MoveLeft,
+  'go-to-line': Search,
+  'go-to-definition': Code2,
+  'go-to-declaration': Code2,
+  'go-to-references': Files,
+  'go-to-implementation': Code2,
+  'navigate-back': MoveLeft,
+  'navigate-forward': MoveRight,
+  'next-editor': Files,
+  'previous-editor': Files,
+  'command-palette': Search,
+  'focus-search': Search,
+  'toggle-sidebar': PanelLeft,
+  'toggle-panel': PanelLeft,
+  'split-editor': Columns2,
+  'close-split-editor': Columns2,
+  'show-problems': AlertTriangle,
+  'show-output': ScrollText,
+  'show-git': GitBranch,
+  'show-debug': Bug,
+  'show-tasks': ListChecks,
+  'show-debug-console': Bug,
+  'show-web-preview': Globe2,
+  'show-symbols': ListTree,
+  'workspace-symbols': ListTree,
+  'debug-start-or-continue': Play,
+  'debug-stop': CircleStop,
+  'debug-step-over': MoveRight,
+  'debug-step-into': MoveRight,
+  'debug-step-out': MoveLeft,
+  'debug-toggle-breakpoint': Bug,
+  'run-task': ListChecks,
+  'toggle-terminal': Terminal,
+  'show-about': CircleHelp
+}
 
 // Affiche les menus principaux et gère leur navigation au clavier et à la souris.
 export function AppMenu(): React.JSX.Element {
@@ -190,7 +296,6 @@ export function AppMenu(): React.JSX.Element {
             <button
               type="button"
               className={`app-menu-trigger${isOpen ? ' is-open' : ''}`}
-              onMouseDown={(event) => event.preventDefault()}
               aria-haspopup="menu"
               aria-expanded={isOpen}
               aria-controls={menuId}
@@ -206,7 +311,8 @@ export function AppMenu(): React.JSX.Element {
                 }
               }}
             >
-              {group.label}
+              <group.icon size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span>{group.label}</span>
             </button>
             {isOpen ? (
               <div id={menuId} className="app-menu-popup" role="menu" aria-label={group.label}>
@@ -217,7 +323,6 @@ export function AppMenu(): React.JSX.Element {
                       type="button"
                       role="menuitem"
                       className="app-menu-item"
-                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => execute(item.command)}
                       onKeyDown={(event) => {
                         const menuItems = Array.from(
@@ -245,7 +350,13 @@ export function AppMenu(): React.JSX.Element {
                         }
                       }}
                     >
-                      <span>{item.label}</span>
+                      <span className="app-menu-item-label">
+                        {(() => {
+                          const Icon = COMMAND_ICONS[item.command] ?? CircleHelp
+                          return <Icon size={13} strokeWidth={1.8} aria-hidden="true" />
+                        })()}
+                        <span>{item.label}</span>
+                      </span>
                       {item.shortcut ? (
                         <kbd>{formatShortcut(item.shortcut)}</kbd>
                       ) : null}

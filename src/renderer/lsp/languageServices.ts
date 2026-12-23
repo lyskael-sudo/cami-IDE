@@ -643,9 +643,14 @@ export function installLanguageServices(): void {
   }
 }
 
-// Indique si sync documents.
+// Indique si sync documents (strictement désactivé hors workspace approuvé).
 function canSyncDocuments(): boolean {
-  return Boolean(useEditorStore.getState().workspace)
+  const { workspace, workspaceTrust } = useEditorStore.getState()
+  return Boolean(
+    workspace &&
+      workspaceTrust?.workspacePath === workspace.path &&
+      workspaceTrust.decision === 'trusted'
+  )
 }
 
 // Implémente la logique de current open file.
@@ -816,9 +821,15 @@ export function resetLanguageDocuments(notifyServer: boolean): void {
 export function useLanguageDocumentSync(): void {
   const openFiles = useEditorStore((state) => state.openFiles)
   const workspacePath = useEditorStore((state) => state.workspace?.path ?? null)
+  const isWorkspaceTrusted = useEditorStore(
+    (state) =>
+      state.workspace !== null &&
+      state.workspaceTrust?.workspacePath === state.workspace.path &&
+      state.workspaceTrust.decision === 'trusted'
+  )
 
   useEffect(() => {
-    if (!workspacePath) {
+    if (!workspacePath || !isWorkspaceTrusted) {
       resetLanguageDocuments(false)
       return
     }
@@ -851,7 +862,7 @@ export function useLanguageDocumentSync(): void {
         scheduleDocumentFlush(file.path)
       }
     }
-  }, [openFiles, workspacePath])
+  }, [openFiles, workspacePath, isWorkspaceTrusted])
 
   useEffect(() => {
     return () => {

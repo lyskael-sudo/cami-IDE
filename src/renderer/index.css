@@ -72,7 +72,8 @@
 
 :root[data-cami-theme="cami-high-contrast"],
 :root[data-cami-theme="cami-dracula"],
-:root[data-cami-theme="cami-neon"] {
+:root[data-cami-theme="cami-neon"],
+:root[data-cami-theme="cami-tui"] {
   color-scheme: dark;
   --bg-root: var(--theme-root);
   --bg-titlebar: var(--theme-titlebar);
@@ -211,6 +212,14 @@ select:focus-visible,
   grid-template-columns: var(--activity-width) 0 0 minmax(0, 1fr);
 }
 
+.app-shell.is-settings-page {
+  grid-template-columns: var(--activity-width) 0 0 minmax(0, 1fr);
+}
+
+.app-shell.is-settings-page .sidebar-resizer {
+  display: none;
+}
+
 .sidebar-resizer {
   grid-area: sidebar-resizer;
   z-index: 2;
@@ -288,11 +297,20 @@ select:focus-visible,
 }
 
 .app-menu-bar {
+  position: relative;
+  z-index: 51;
   display: flex;
   flex: 0 0 auto;
   align-self: stretch;
   align-items: center;
   gap: 1px;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
+.app-menu-bar *,
+.window-controls,
+.window-controls * {
   -webkit-app-region: no-drag;
 }
 
@@ -309,12 +327,24 @@ select:focus-visible,
 }
 
 .app-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   height: 28px;
   padding: 0 7px;
   border-radius: 4px;
   color: var(--text-secondary);
   font-size: 11px;
   white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
+.app-menu-trigger svg {
+  flex: 0 0 auto;
+  color: var(--accent);
 }
 
 .app-menu-trigger:hover,
@@ -355,6 +385,18 @@ select:focus-visible,
   text-align: left;
   white-space: nowrap;
   -webkit-app-region: no-drag;
+}
+
+.app-menu-item-label {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.app-menu-item-label svg {
+  flex: 0 0 auto;
+  color: var(--text-muted);
 }
 
 .app-menu-item:hover,
@@ -539,6 +581,7 @@ select:focus-visible,
 }
 
 .extensions-panel {
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -561,6 +604,7 @@ select:focus-visible,
 }
 
 .extensions-header > div {
+  min-width: 0;
   gap: 8px;
   color: var(--text-secondary);
   font-size: 11px;
@@ -606,6 +650,7 @@ select:focus-visible,
   flex: 0 0 auto;
   flex-direction: column;
   align-items: stretch;
+  min-width: 0;
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
@@ -617,6 +662,7 @@ select:focus-visible,
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
   min-height: 31px;
   padding: 0 8px;
   border: 1px solid var(--border);
@@ -641,6 +687,8 @@ select:focus-visible,
 
 .extensions-toolbar button,
 .extension-action {
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -671,6 +719,7 @@ select:focus-visible,
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   gap: 8px;
   min-height: 0;
   padding: 10px;
@@ -681,6 +730,7 @@ select:focus-visible,
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
+  min-width: 0;
   gap: 9px;
   padding: 10px;
   border: 1px solid var(--border);
@@ -690,17 +740,23 @@ select:focus-visible,
 
 .extension-card:not(.extension-installed):not(.extension-intelligence) {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 34px minmax(0, 1fr);
   align-items: start;
 }
 
 .extension-card:not(.extension-installed):not(.extension-intelligence) .extension-action {
-  align-self: center;
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.extension-card:not(.extension-installed):not(.extension-intelligence):not(:has(.extension-card-icon)) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .extension-card-heading {
   justify-content: space-between;
   align-items: flex-start;
+  min-width: 0;
   gap: 8px;
 }
 
@@ -726,6 +782,10 @@ select:focus-visible,
 }
 
 .extension-card-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   width: 34px;
   height: 34px;
   border-radius: 6px;
@@ -733,7 +793,49 @@ select:focus-visible,
   background: var(--bg-base);
 }
 
+.extension-manifest-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.extension-badges {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.extension-badge {
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.extension-badge.is-active {
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--success);
+}
+
+.extension-badge.is-warning {
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning);
+}
+
+.extension-badge.is-neutral {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
 .extension-card-copy strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--text);
   font-size: 11px;
 }
@@ -850,6 +952,7 @@ select:focus-visible,
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
+  min-width: 0;
   height: 39px;
   padding: 0 12px;
   border-bottom: 1px solid var(--border);
@@ -888,6 +991,7 @@ select:focus-visible,
 .gole-chat-brand {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 8px;
   color: #e0e7ff;
   font-size: 12px;
@@ -925,6 +1029,7 @@ select:focus-visible,
 .gole-chat-settings {
   display: grid;
   flex: 0 0 auto;
+  min-width: 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px 10px;
   padding: 10px 12px 12px;
@@ -1833,7 +1938,7 @@ select:focus-visible,
 .search-file-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 7px;
   height: 25px;
   padding: 0 10px;
   color: var(--text-secondary);
@@ -1843,6 +1948,7 @@ select:focus-visible,
 }
 
 .search-file-name {
+  flex: 1;
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
@@ -2999,6 +3105,209 @@ button.statusbar-item:hover {
   color: var(--text);
 }
 
+.statusbar-language {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.statusbar-language-trigger {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.statusbar-language-trigger span {
+  max-width: 122px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusbar-language-trigger:focus-visible,
+.statusbar-language-option:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.statusbar-language-menu {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  width: min(260px, calc(100vw - 16px));
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+}
+
+.statusbar-language-option {
+  display: flex;
+  min-height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.statusbar-language-option:hover,
+.statusbar-language-option[aria-selected="true"] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.statusbar-language-option span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-page {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scroll-behavior: smooth;
+}
+
+.settings-page-inner {
+  width: min(100%, 960px);
+  margin: 0 auto;
+  padding: 36px clamp(20px, 4vw, 48px) 48px;
+}
+
+.settings-page-heading {
+  margin-bottom: 24px;
+}
+
+.settings-page-heading h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.settings-page-heading p,
+.settings-description {
+  margin: 7px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.settings-page-layout {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+}
+
+.settings-page-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-sidebar);
+}
+
+.settings-page-nav button {
+  min-height: 33px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-page-nav button:hover,
+.settings-page-nav button.is-active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.settings-page-nav button:focus-visible,
+.settings-related-action:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.settings-page-content {
+  min-width: 0;
+  overflow: visible;
+}
+
+.settings-page-content .settings-section {
+  scroll-margin-top: 20px;
+  margin: 0 0 26px;
+  padding: 0 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-page-content .settings-section-title {
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.settings-page-content .theme-card {
+  margin-top: 10px;
+  background: var(--bg-elevated);
+}
+
+.settings-page-content .theme-preview,
+.settings-page-content .theme-preview-sidebar,
+.settings-page-content .theme-preview-editor {
+  border-color: var(--border-strong);
+}
+
+.settings-related-action {
+  min-height: 30px;
+  margin-top: 10px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.settings-related-action:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .language-icon {
   display: inline-block;
   flex: 0 0 auto;
@@ -3425,7 +3734,8 @@ button.statusbar-item:hover {
 
 .web-preview-address input {
   flex: 1;
-  min-width: 120px;
+  width: 0;
+  min-width: 0;
   height: 30px;
   padding: 0 9px;
   border: 1px solid var(--border-strong);
@@ -6160,8 +6470,16 @@ button.statusbar-item:hover {
 
 .titlebar {
   margin: 0 6px;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.app-menu-trigger {
+  -webkit-app-region: no-drag;
+}
+
+.app-menu-group:has(.app-menu-popup) {
+  z-index: 52;
 }
 
 .activity-bar {
@@ -6462,4 +6780,489 @@ button.statusbar-item:hover {
 ::-webkit-scrollbar-thumb,
 ::-webkit-scrollbar-thumb:hover {
   border-radius: var(--radius-pill);
+}
+
+@media (max-width: 760px) {
+  .settings-page-inner {
+    padding: 22px 18px 36px;
+  }
+
+  .settings-page-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .settings-page-nav {
+    z-index: 2;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .settings-page-nav button {
+    flex: 0 0 auto;
+  }
+}
+
+/* Filtres de source unifiés (GitHub / Open VSX) */
+.extensions-source-filters {
+  display: flex;
+  gap: 4px;
+}
+
+.extensions-source-filters > button {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.extensions-source-filters > button.is-active {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent-strong);
+}
+
+/* Indicateur LSP dans la barre d'état */
+.statusbar-lsp.is-running {
+  color: var(--success);
+}
+
+.statusbar-lsp.is-starting {
+  color: var(--warning);
+}
+
+.statusbar-lsp.is-restricted {
+  color: var(--warning);
+}
+
+.statusbar-lsp.is-unavailable,
+.statusbar-lsp.is-error {
+  color: var(--text-muted);
+}
+
+/* Mode TUI complet (UI/UX/TUI) */
+:root[data-cami-theme="cami-tui"] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-pill: 0px;
+  --ui-font: "SFMono-Regular", "Cascadia Code", "JetBrains Mono", "Liberation Mono", Menlo, Consolas, monospace;
+  --transition: none;
+}
+
+:root[data-cami-theme="cami-tui"] * {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+:root[data-cami-theme="cami-tui"] body,
+:root[data-cami-theme="cami-tui"] .app-shell {
+  font-family: var(--mono-font);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  background: var(--bg-root);
+  color: var(--text);
+}
+
+:root[data-cami-theme="cami-tui"] .app-shell {
+  border: 1px solid var(--border-strong);
+}
+
+:root[data-cami-theme="cami-tui"] .titlebar,
+:root[data-cami-theme="cami-tui"] .tabbar,
+:root[data-cami-theme="cami-tui"] .statusbar,
+:root[data-cami-theme="cami-tui"] .panel-header,
+:root[data-cami-theme="cami-tui"] .sidebar-header {
+  border-color: var(--border) !important;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+:root[data-cami-theme="cami-tui"] .activity-bar {
+  border-right: 1px solid var(--border) !important;
+}
+
+:root[data-cami-theme="cami-tui"] .sidebar {
+  border-right: 1px solid var(--border) !important;
+}
+
+:root[data-cami-theme="cami-tui"] .bottom-panel {
+  border-top: 1px solid var(--border-strong) !important;
+}
+
+:root[data-cami-theme="cami-tui"] .statusbar {
+  border-top: 1px solid var(--border-strong) !important;
+  background: var(--accent-surface);
+  color: var(--accent-strong);
+}
+
+:root[data-cami-theme="cami-tui"] .statusbar-item::before {
+  content: "[";
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+:root[data-cami-theme="cami-tui"] .statusbar-item::after {
+  content: "]";
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+:root[data-cami-theme="cami-tui"] .statusbar-item {
+  padding-inline: 3px;
+}
+
+:root[data-cami-theme="cami-tui"] .tab.is-active,
+:root[data-cami-theme="cami-tui"] .panel-tab.is-active,
+:root[data-cami-theme="cami-tui"] .activity-button.is-active {
+  background: var(--bg-active);
+  color: var(--accent-strong);
+  border-color: var(--accent) !important;
+}
+
+:root[data-cami-theme="cami-tui"] .command-palette,
+:root[data-cami-theme="cami-tui"] .file-dialog,
+:root[data-cami-theme="cami-tui"] .extension-card,
+:root[data-cami-theme="cami-tui"] .settings-page-card,
+:root[data-cami-theme="cami-tui"] .workspace-trust-banner {
+  border: 1px solid var(--border-strong) !important;
+  background: var(--bg-elevated) !important;
+}
+
+:root[data-cami-theme="cami-tui"] button:focus-visible,
+:root[data-cami-theme="cami-tui"] input:focus-visible,
+:root[data-cami-theme="cami-tui"] select:focus-visible,
+:root[data-cami-theme="cami-tui"] textarea:focus-visible {
+  outline: 1px dashed var(--focus) !important;
+  outline-offset: -1px;
+}
+
+:root[data-cami-theme="cami-tui"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:root[data-cami-theme="cami-tui"] ::-webkit-scrollbar-track {
+  background: var(--bg-root);
+  border-left: 1px solid var(--border-soft);
+}
+
+:root[data-cami-theme="cami-tui"] ::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border: 1px solid var(--border-strong);
+}
+
+:root[data-cami-theme="cami-tui"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-muted);
+}
+
+/* Gole v2 : sélecteur 2 modes, sessions persistantes, skills, réglages & diff */
+.gole-header-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gole-mode-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.gole-mode-badge.is-code {
+  background: var(--accent-surface);
+  border-color: var(--accent-muted);
+  color: var(--accent-strong);
+}
+
+.gole-mode-badge.is-browser {
+  background: rgba(125, 206, 172, 0.14);
+  border-color: rgba(125, 206, 172, 0.35);
+  color: var(--success);
+}
+
+.gole-mode-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.gole-mode-switcher > button {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.gole-mode-switcher > button.is-active {
+  background: var(--accent-surface);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.gole-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 10px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  min-width: 0;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.gole-drawer-head-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.gole-sessions-list,
+.gole-skills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gole-session-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  min-width: 0;
+}
+
+.gole-session-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.gole-session-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.gole-session-main strong,
+.gole-session-main span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gole-session-main span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gole-session-actions,
+.gole-session-rename {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gole-session-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.gole-session-rename input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gole-skill-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.gole-skill-card.is-enabled {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.gole-skill-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gole-skill-copy span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.gole-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  min-width: 0;
+}
+
+.gole-settings-section h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.gole-settings-section label,
+.gole-settings-section input,
+.gole-settings-section select {
+  min-width: 0;
+  width: 100%;
+}
+
+.gole-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.gole-settings-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gole-api-test {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  min-width: 0;
+  word-break: break-word;
+}
+
+.gole-api-test.is-ok {
+  color: var(--success);
+  border-color: rgba(125, 206, 172, 0.4);
+}
+
+.gole-api-test.is-fail {
+  color: var(--danger);
+  border-color: rgba(243, 123, 132, 0.4);
+}
+
+.gole-storage-path {
+  word-break: break-all;
+}
+
+.gole-diff-preview pre {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-family: var(--mono-font);
+  font-size: 11px;
+  overflow-x: auto;
+}
+
+.gole-diff-preview pre.is-removed {
+  background: rgba(243, 123, 132, 0.14);
+  color: var(--danger);
+}
+
+.gole-diff-preview pre.is-added {
+  background: rgba(125, 206, 172, 0.14);
+  color: var(--success);
+}
+
+/* Icônes officielles Cami et Gole */
+.welcome-mark-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+.activity-gole-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  display: block;
+}
+
+.gole-brand-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
+.gole-empty-icon {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  display: block;
 }
